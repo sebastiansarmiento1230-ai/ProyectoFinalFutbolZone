@@ -4,14 +4,13 @@ from dotenv import load_dotenv
 import os
 import uuid
 
-load_dotenv()
-
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
 # Detectar URL de producción (PostgreSQL en Neon, Supabase, etc.) o SQLite local
 DATABASE_URL = os.getenv("DATABASE_URL")
 if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if os.getenv("VERCEL") and not DATABASE_URL:
     DB_PATH = "/tmp/futbolzone.db"
 else:
@@ -37,7 +36,7 @@ if is_sqlite:
     def set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA journal_mode=TRUNCATE")
         cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.execute("PRAGMA busy_timeout=5000")
         cursor.close()
@@ -115,7 +114,30 @@ def run_migrations():
             if "reserva_id" not in cols_notifs:
                 conn.execute(text("ALTER TABLE notificaciones ADD COLUMN reserva_id INTEGER"))
 
-        # Asegurar índices en claves foráneas para relaciones usuarios <-> reservas <-> notificaciones
+        cols_reservas = {
+            row[1] for row in conn.execute(text("PRAGMA table_info(reservas)")).fetchall()
+        }
+        if cols_reservas and "motivo_rechazo" not in cols_reservas:
+            conn.execute(text("ALTER TABLE reservas ADD COLUMN motivo_rechazo TEXT"))
+
+        cols_verif = {
+            row[1] for row in conn.execute(text("PRAGMA table_info(verificaciones_registro)")).fetchall()
+        }
+        if cols_verif:
+            if "solicitudes_count" not in cols_verif:
+                conn.execute(text("ALTER TABLE verificaciones_registro ADD COLUMN solicitudes_count INTEGER DEFAULT 1"))
+            if "expira_en" not in cols_verif:
+                conn.execute(text("ALTER TABLE verificaciones_registro ADD COLUMN expira_en DATETIME"))
+            if "ultimo_envio" not in cols_verif:
+                conn.execute(text("ALTER TABLE verificaciones_registro ADD COLUMN ultimo_envio DATETIME"))
+
+        cols_pins = {
+            row[1] for row in conn.execute(text("PRAGMA table_info(password_reset_pins)")).fetchall()
+        }
+        if cols_pins and "intentos" not in cols_pins:
+            conn.execute(text("ALTER TABLE password_reset_pins ADD COLUMN intentos INTEGER DEFAULT 0"))
+
+        # Asegurar índices en claves foráneas para relaciones usuarios <-> reservas <-> notificaciones <-> comunicados
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_reservas_usuario_id ON reservas (usuario_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_reservas_cancha_id ON reservas (cancha_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_notificaciones_usuario_id ON notificaciones (usuario_id)"))

@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import "./ReservaCancha.css";
 import { api, getStoredUser } from "../services/api";
-import { notificarAdmin, notificarCliente } from "../services/notifications";
 import { obtenerCatalogoPorCancha } from "../data/productosCanchas";
 
 interface ReservaCanchaProps {
@@ -297,21 +296,7 @@ function ReservaCancha({ cancha, onGoBack, onReservationCreated, onRequireLogin 
       });
 
       if (res.success) {
-        // Notificar en el buzón del cliente
-        notificarCliente(usuario?.id, {
-          titulo: "Solicitud Enviada (Pendiente de Aprobación)",
-          mensaje: `Tu solicitud para ${cancha?.nombre || "Cancha Central"} (${infoCatalogo.tipoModalidad}) el ${fecha} (${bloqueSeleccionado.inicio.substring(0, 5)} - ${hFinCalculada.substring(0, 5)}) quedó PENDIENTE DE APROBACIÓN. Total: $${totalPagar.toLocaleString("es-CO")} COP.`,
-          tipo: "reserva",
-          accionVista: "client_dashboard",
-        });
-
-        // Notificar en el buzón del administrador
-        notificarAdmin({
-          titulo: "Nueva Solicitud de Reserva",
-          mensaje: `${usuario?.nombre || "Cliente"} ha solicitado ${cancha?.nombre || "Cancha Central"} para el ${fecha}. Total: $${totalPagar.toLocaleString("es-CO")} COP. Estado: PENDIENTE.`,
-          tipo: "reserva",
-          accionVista: "admin_dashboard",
-        });
+        window.dispatchEvent(new Event("fz_notification_update"));
 
         setMensaje({
           texto: "¡Solicitud enviada! Tu reserva está PENDIENTE DE APROBACIÓN por el administrador. Redirigiendo...",

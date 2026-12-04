@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.config.database import get_db
@@ -28,8 +29,12 @@ def listar(db: Session = Depends(get_db), admin_actual: dict = Depends(get_admin
     return get_usuarios(db)
 
 @router.get("/clientes")
-def listar_clientes(db: Session = Depends(get_db), admin_actual: dict = Depends(get_admin_actual)):
-    return get_clientes(db)
+def listar_clientes(
+    q: Optional[str] = Query(default=None, description="Buscar por nombre o correo"),
+    db: Session = Depends(get_db),
+    admin_actual: dict = Depends(get_admin_actual),
+):
+    return get_clientes(db, q=q)
 
 @router.get("/{id}")
 def obtener(id: int, db: Session = Depends(get_db), usuario_actual: dict = Depends(get_usuario_actual)):

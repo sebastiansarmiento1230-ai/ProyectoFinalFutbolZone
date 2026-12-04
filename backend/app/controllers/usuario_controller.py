@@ -1,10 +1,14 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import or_
 import uuid
+from typing import Optional
 
 from app.models.usuario_model import UsuarioModel, RolUsuario
+from app.models.reserva_model import ReservaModel
 from app.schemas.usuario_schema import UsuarioSchema, UsuarioUpdateSchema, UsuarioLoginSchema
 from app.utils.auth import hash_password, verificar_password, crear_token
 from app.utils.response import api_response
+from app.utils.realtime import realtime_manager
 
 
 # ================================================
@@ -53,19 +57,83 @@ def get_usuario(id: int, db: Session):
 
 
 # ================================================
-# CLIENTES (rol=cliente)
+# CLIENTES (rol=cliente) — consulta dinámica real
 # ================================================
-def get_clientes(db: Session):
-    clientes = db.query(UsuarioModel).filter(UsuarioModel.rol == RolUsuario.cliente).all()
-    data = [
-        {
-            "id": c.id, "nombre": c.nombre, "apellido": c.apellido,
-            "email": c.email, "telefono": c.telefono,
+def get_clientes(db: Session, q: Optional[str] = None):
+    query = (
+        db.query(UsuarioModel)
+        .options(joinedload(UsuarioModel.reservas).joinedload(ReservaModel.cancha))
+        .filter(UsuarioModel.rol == RolUsuario.cliente)
+    )
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                UsuarioModel.nombre.ilike(term),
+                UsuarioModel.apellido.ilike(term),
+                UsuarioModel.nombre_completo.ilike(term),
+                UsuarioModel.email.ilike(term),
+            )
+        )
+
+    clientes = query.order_by(UsuarioModel.creado_en.desc(), UsuarioModel.id.desc()).all()
+    data = []
+    for c in clientes:
+        reservas_ordenadas = sorted(
+            c.reservas or [],
+            key=lambda r: (r.creado_en or 0, r.id),
+            reverse=True,
+        )
+        pendientes = 0
+        aceptadas = 0
+        rechazadas = 0
+        completadas = 0
+        canceladas = 0
+        historial = []
+        for r in reservas_ordenadas:
+            est = r.estado.value if hasattr(r.estado, "value") else str(r.estado)
+            if est == "pendiente":
+                pendientes += 1
+            elif est == "confirmada":
+                aceptadas += 1
+            elif est == "rechazada":
+                rechazadas += 1
+            elif est == "completada":
+                completadas += 1
+            elif est == "cancelada":
+                canceladas += 1
+
+            historial.append({
+                "id": r.id,
+                "cancha_id": r.cancha_id,
+                "cancha_nombre": r.cancha.nombre if r.cancha else f"Cancha #{r.cancha_id}",
+                "fecha": str(r.fecha),
+                "hora_inicio": str(r.hora_inicio),
+                "hora_fin": str(r.hora_fin),
+                "precio_total": r.precio_total,
+                "estado": est,
+                "motivo_rechazo": getattr(r, "motivo_rechazo", None),
+                "creado_en": str(r.creado_en) if r.creado_en else None,
+            })
+
+        data.append({
+            "id": c.id,
+            "uuid": c.uuid,
+            "nombre": c.nombre,
+            "apellido": c.apellido,
+            "nombre_completo": c.nombre_completo or f"{c.nombre} {c.apellido}".strip(),
+            "email": c.email,
+            "telefono": c.telefono,
             "activo": c.activo,
-            "total_reservas": len(c.reservas)
-        }
-        for c in clientes
-    ]
+            "creado_en": str(c.creado_en) if c.creado_en else None,
+            "total_reservas": len(reservas_ordenadas),
+            "reservas_pendientes": pendientes,
+            "reservas_confirmadas": aceptadas,
+            "reservas_rechazadas": rechazadas,
+            "reservas_completadas": completadas,
+            "reservas_canceladas": canceladas,
+            "historial_reservas": historial,
+        })
     return api_response(True, "Lista de clientes", data=data)
 
 
@@ -102,6 +170,11 @@ def create_usuario(body: UsuarioSchema, db: Session):
         titulo="👤 Nuevo Cliente Registrado",
         mensaje=f"Se ha registrado {nuevo.nombre_completo} ({nuevo.email}) en la plataforma.",
         tipo="sistema",
+    )
+    realtime_manager.publish(
+        "nuevo_usuario",
+        {"id": nuevo.id, "email": nuevo.email, "nombre_completo": nuevo.nombre_completo},
+        target_role="admin",
     )
 
     return api_response(
@@ -296,7 +369,6 @@ def get_comunidad_jugadores(db: Session):
             "nombre": j.nombre,
             "apellido": j.apellido,
             "nombre_completo": f"{j.nombre} {j.apellido}",
-            "email": j.email,
             "username": j.username or f"@{j.nombre.lower()}{j.id}",
             "posicion": j.posicion or "Delantero",
             "dorsal": j.dorsal or 10,

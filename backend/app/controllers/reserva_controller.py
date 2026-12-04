@@ -1,18 +1,46 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from datetime import datetime, date
+import json
+import re
 
 from app.models.reserva_model import ReservaModel, EstadoReserva
 from app.models.cancha_model import CanchaModel
 from app.models.usuario_model import UsuarioModel
 from app.schemas.reserva_schema import ReservaSchema, ReservaUpdateSchema
 from app.utils.response import api_response
+from app.utils.realtime import realtime_manager
 from app.controllers.notificacion_controller import (
     crear_notificacion,
     crear_notificacion_admins,
 )
 
 
+def _calcular_duracion_horas(hora_inicio, hora_fin) -> float:
+    try:
+        dt_i = datetime.combine(date.today(), hora_inicio)
+        dt_f = datetime.combine(date.today(), hora_fin)
+        return round((dt_f - dt_i).total_seconds() / 3600.0, 2)
+    except Exception:
+        return 1.0
+
+
+def _extraer_servicios_adicionales(notas: str | None) -> dict:
+    if not notas:
+        return {"resumen": "Ninguno", "metadata": None}
+    match = re.search(r"\[FZ_METADATA\](.*?)\[/FZ_METADATA\]", notas, re.DOTALL)
+    metadata = None
+    if match:
+        try:
+            metadata = json.loads(match.group(1))
+        except Exception:
+            metadata = None
+    texto_limpio = re.sub(r"\[FZ_METADATA\].*?\[/FZ_METADATA\]", "", notas, flags=re.DOTALL).strip()
+    return {"resumen": texto_limpio or "Ninguno", "metadata": metadata}
+
+
 def _reserva_dict(r: ReservaModel, con_nombres: bool = True):
+    duracion_horas = _calcular_duracion_horas(r.hora_inicio, r.hora_fin)
+    extras_info = _extraer_servicios_adicionales(r.notas)
     d = {
         "id": r.id,
         "usuario_id": r.usuario_id,
@@ -20,16 +48,25 @@ def _reserva_dict(r: ReservaModel, con_nombres: bool = True):
         "fecha": str(r.fecha),
         "hora_inicio": str(r.hora_inicio),
         "hora_fin": str(r.hora_fin),
+        "duracion_horas": duracion_horas,
+        "duracion": f"{int(duracion_horas) if duracion_horas.is_integer() else duracion_horas} hora(s)",
         "precio_total": r.precio_total,
         "estado": r.estado.value if hasattr(r.estado, "value") else str(r.estado),
         "notas": r.notas,
+        "servicios_adicionales": extras_info["resumen"],
+        "extras_metadata": extras_info["metadata"],
+        "motivo_rechazo": getattr(r, "motivo_rechazo", None),
         "creado_en": str(r.creado_en) if r.creado_en else None
     }
     if con_nombres:
-        d["cliente"]          = f"{r.usuario.nombre} {r.usuario.apellido}" if r.usuario else "Cliente"
-        d["cliente_nombre"]   = f"{r.usuario.nombre} {r.usuario.apellido}" if r.usuario else "Cliente"
+        nombre_u = (
+            (r.usuario.nombre_completo or f"{r.usuario.nombre} {r.usuario.apellido}".strip())
+            if r.usuario else "Cliente"
+        )
+        d["cliente"]          = nombre_u
+        d["cliente_nombre"]   = nombre_u
         d["cliente_email"]    = r.usuario.email if r.usuario else ""
-        d["cliente_telefono"] = r.usuario.telefono if r.usuario else ""
+        d["cliente_telefono"] = (r.usuario.telefono or "No registrado") if r.usuario else "No registrado"
         d["cancha_nombre"]    = r.cancha.nombre if r.cancha else "Cancha"
         d["cancha_tipo"]      = r.cancha.tipo if r.cancha else "Sintética"
         d["cancha_precio_hora"] = r.cancha.precio_hora if r.cancha else 0
@@ -37,12 +74,22 @@ def _reserva_dict(r: ReservaModel, con_nombres: bool = True):
 
 
 def get_reservas(db: Session):
-    reservas = db.query(ReservaModel).order_by(ReservaModel.creado_en.desc()).all()
+    reservas = (
+        db.query(ReservaModel)
+        .options(joinedload(ReservaModel.usuario), joinedload(ReservaModel.cancha))
+        .order_by(ReservaModel.creado_en.desc(), ReservaModel.id.desc())
+        .all()
+    )
     return api_response(True, "Lista de reservas", data=[_reserva_dict(r) for r in reservas])
 
 
 def get_reserva(id: int, db: Session):
-    r = db.query(ReservaModel).filter(ReservaModel.id == id).first()
+    r = (
+        db.query(ReservaModel)
+        .options(joinedload(ReservaModel.usuario), joinedload(ReservaModel.cancha))
+        .filter(ReservaModel.id == id)
+        .first()
+    )
     if not r:
         return api_response(False, "Reserva no encontrada", error="Not found")
     return api_response(True, "Reserva encontrada", data=_reserva_dict(r))
@@ -51,8 +98,9 @@ def get_reserva(id: int, db: Session):
 def get_reservas_usuario(usuario_id: int, db: Session):
     reservas = (
         db.query(ReservaModel)
+        .options(joinedload(ReservaModel.usuario), joinedload(ReservaModel.cancha))
         .filter(ReservaModel.usuario_id == usuario_id)
-        .order_by(ReservaModel.creado_en.desc())
+        .order_by(ReservaModel.creado_en.desc(), ReservaModel.id.desc())
         .all()
     )
     return api_response(True, "Mis reservas", data=[_reserva_dict(r) for r in reservas])
@@ -113,23 +161,34 @@ def create_reserva(body: ReservaSchema, usuario_id: int, db: Session):
 
     # Obtener nombre del usuario que reservó
     usuario = db.query(UsuarioModel).filter(UsuarioModel.id == usuario_id).first()
-    nombre_cliente = f"{usuario.nombre} {usuario.apellido}" if usuario else "Un cliente"
+    nombre_cliente = (
+        (usuario.nombre_completo or f"{usuario.nombre} {usuario.apellido}".strip())
+        if usuario else "Un cliente"
+    )
+    correo_cliente = usuario.email if usuario else ""
 
     # Notificación para todos los admins (en BD)
     try:
         crear_notificacion_admins(
             db=db,
-            titulo="🆕 Nueva solicitud de reserva",
+            titulo=f"🆕 Nueva reserva #{nueva.id} — {cancha.nombre}",
             mensaje=(
-                f"{nombre_cliente} ha solicitado reservar {cancha.nombre} "
+                f"{nombre_cliente} ({correo_cliente}) solicitó {cancha.nombre} "
                 f"para el {body.fecha} de {str(body.hora_inicio)[:5]} a {str(body.hora_fin)[:5]}. "
-                f"Total: ${precio:,.0f} COP. Estado: PENDIENTE DE APROBACIÓN."
+                f"Total: ${precio:,.0f} COP. Estado: PENDIENTE."
             ),
             tipo="reserva",
             reserva_id=nueva.id,
+            accion_vista="admin_dashboard",
         )
     except Exception as e:
         print(f"[Notif Error] {e}")
+
+    realtime_manager.publish(
+        "nueva_reserva",
+        {"id": nueva.id, "cancha": cancha.nombre, "fecha": str(body.fecha)},
+        target_role="admin",
+    )
 
     return api_response(
         True,
@@ -201,17 +260,20 @@ def update_reserva(id: int, body: ReservaUpdateSchema, db: Session):
             )
 
         elif estado_actual == "rechazada" and estado_anterior != EstadoReserva.rechazada:
+            motivo = (reserva.motivo_rechazo or "").strip()
+            detalle_motivo = f" Motivo: {motivo}" if motivo else " Puedes consultar otros horarios disponibles."
             crear_notificacion(
                 db=db,
                 usuario_id=reserva.usuario_id,
                 titulo="❌ Solicitud de reserva rechazada",
                 mensaje=(
                     f"Tu solicitud para {cancha_nombre} el {fecha_res} "
-                    f"ha sido rechazada por el administrador. "
-                    f"Puedes consultar otros horarios disponibles."
+                    f"({str(reserva.hora_inicio)[:5]} - {str(reserva.hora_fin)[:5]}) "
+                    f"fue rechazada por el administrador.{detalle_motivo}"
                 ),
                 tipo="reserva",
                 reserva_id=reserva.id,
+                accion_vista="client_dashboard",
             )
 
         elif estado_actual == "cancelada" and estado_anterior != EstadoReserva.cancelada:
@@ -268,12 +330,24 @@ def update_reserva(id: int, body: ReservaUpdateSchema, db: Session):
     except Exception as e:
         print(f"[Trigger Error] {e}")
 
+    realtime_manager.publish(
+        "reserva_actualizada",
+        {"id": reserva.id, "estado": reserva.estado.value if hasattr(reserva.estado, "value") else str(reserva.estado)},
+        target_user_id=reserva.usuario_id,
+    )
+    realtime_manager.publish(
+        "reserva_actualizada",
+        {"id": reserva.id, "estado": reserva.estado.value if hasattr(reserva.estado, "value") else str(reserva.estado)},
+        target_role="admin",
+    )
+
     return api_response(
         True,
         "Reserva actualizada correctamente",
         data={
             "id": reserva.id,
             "estado": reserva.estado.value if hasattr(reserva.estado, "value") else str(reserva.estado),
+            "motivo_rechazo": getattr(reserva, "motivo_rechazo", None),
         }
     )
 
@@ -309,5 +383,15 @@ def delete_reserva(id: int, db: Session):
         ),
         tipo="reserva",
         reserva_id=reserva.id,
+    )
+    realtime_manager.publish(
+        "reserva_actualizada",
+        {"id": reserva.id, "estado": "cancelada"},
+        target_role="admin",
+    )
+    realtime_manager.publish(
+        "reserva_actualizada",
+        {"id": reserva.id, "estado": "cancelada"},
+        target_user_id=reserva.usuario_id,
     )
     return api_response(True, "Reserva cancelada correctamente")

@@ -1,4 +1,6 @@
 import bcrypt
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 from jose import JWTError, jwt
 from fastapi import Depends, HTTPException
@@ -6,7 +8,8 @@ from fastapi.security import OAuth2PasswordBearer
 from dotenv import load_dotenv
 import os
 
-load_dotenv()
+_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+load_dotenv(os.path.join(_BACKEND_DIR, ".env"), override=False)
 
 SECRET_KEY = os.getenv("SECRET_KEY", "futbolzone_secret")
 ALGORITHM  = os.getenv("ALGORITHM", "HS256")
@@ -57,3 +60,17 @@ def get_admin_actual(payload: dict = Depends(get_usuario_actual)):
 # Alias de compatibilidad para módulos existentes (ej. calificacion_routes)
 get_current_user = get_usuario_actual
 require_admin = get_admin_actual
+
+
+def hash_codigo_verificacion(email: str, codigo: str) -> str:
+    """Genera un hash HMAC-SHA256 vinculado al correo para códigos OTP de 6 dígitos."""
+    msg = f"{email.strip().lower()}:{codigo.strip()}".encode("utf-8")
+    return hmac.new(SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
+def verificar_codigo_hash(email: str, codigo: str, codigo_hash: str) -> bool:
+    """Compara en tiempo constante un código de 6 dígitos contra su hash almacenado."""
+    if not codigo_hash:
+        return False
+    esperado = hash_codigo_verificacion(email, codigo)
+    return hmac.compare_digest(esperado, codigo_hash)

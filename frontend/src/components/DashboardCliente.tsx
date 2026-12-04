@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import "./DashboardCliente.css";
 import * as XLSX from "xlsx";
-import { api, setStoredUser } from "../services/api";
-import { notificarAdmin, notificarCliente } from "../services/notifications";
+import { api, setStoredUser, subscribeRealtimeEvents } from "../services/api";
 import TicketReservaModal from "./TicketReservaModal";
 import TorneosView from "./TorneosView";
 import TablonRetos from "./TablonRetos";
@@ -13,9 +12,10 @@ interface DashboardClienteProps {
   usuario: any;
   onLogout: () => void;
   onGoToBooking: () => void;
+  onNavigateNotification?: (destino: string) => void;
 }
 
-function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardClienteProps) {
+function DashboardCliente({ usuario, onLogout, onGoToBooking, onNavigateNotification }: DashboardClienteProps) {
   const [tabActiva, setTabActiva] = useState<"resumen" | "reservas" | "torneos" | "retos" | "perfil">("resumen");
   const [misReservas, setMisReservas] = useState<any[]>([]);
   const [cargando, setCargando] = useState<boolean>(true);
@@ -53,6 +53,17 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
         setNotifConfirmada(JSON.parse(recien));
       }
     } catch {}
+
+    const unsubSSE = subscribeRealtimeEvents((ev) => {
+      if (ev.type === "reserva_actualizada" || ev.type === "nueva_notificacion") {
+        cargarReservas();
+      }
+    });
+    const timer = window.setInterval(cargarReservas, 12000);
+    return () => {
+      unsubSSE();
+      clearInterval(timer);
+    };
   }, [usuario?.id]);
 
   const cargarReservas = async () => {
@@ -72,25 +83,8 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
   const cancelarReserva = async (id: number) => {
     if (!confirm("¿Está seguro de que desea cancelar esta reserva?")) return;
     try {
-      const resCancelada = misReservas.find((r) => r.id === id);
       await api.cancelarReserva(id);
-      
-      // Notificar al administrador
-      notificarAdmin({
-        titulo: "Reserva Cancelada por Cliente",
-        mensaje: `${usuario?.nombre || "Un cliente"} ha cancelado su reserva en ${resCancelada?.cancha_nombre || "la cancha"} del ${resCancelada?.fecha || "la fecha agendada"}.`,
-        tipo: "reserva",
-        accionVista: "admin_dashboard",
-      });
-
-      // Notificar al cliente
-      notificarCliente(usuario?.id, {
-        titulo: "Turno Cancelado",
-        mensaje: `Tu reserva #${id} ha sido cancelada correctamente y el horario quedó disponible.`,
-        tipo: "reserva",
-        accionVista: "client_dashboard",
-      });
-
+      window.dispatchEvent(new Event("fz_notification_update"));
       setMensaje("Reserva cancelada con éxito.");
       cargarReservas();
       setTimeout(() => setMensaje(null), 3000);
@@ -240,12 +234,6 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
       if (res.success) {
         const usuarioActualizado = { ...usuario, nombre, apellido, telefono };
         setStoredUser(usuarioActualizado);
-        notificarCliente(usuario?.id, {
-          titulo: "Perfil y Datos Actualizados",
-          mensaje: "Tus datos personales y número de contacto fueron guardados correctamente.",
-          tipo: "seguridad",
-          accionVista: "client_dashboard",
-        });
         setMensajePerfil({ texto: "Perfil actualizado con éxito.", tipo: "exito" });
         setTimeout(() => setMensajePerfil(null), 3000);
       } else {
@@ -389,7 +377,13 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
           <div className="fz-client-top-actions" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <NotificacionesPill
               key={usuario?.id}
-              onNavigate={() => setTabActiva("reservas")}
+              onNavigate={(destino) => {
+                if (destino.startsWith("comunicado:") && onNavigateNotification) {
+                  onNavigateNotification(destino);
+                } else {
+                  setTabActiva("reservas");
+                }
+              }}
             />
             <button type="button" className="fz-btn-primary" onClick={onGoToBooking}>
               + Nueva Reserva
@@ -603,6 +597,11 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
                               {r.estado === "rechazada"   && "❌ RECHAZADA"}
                               {!["confirmada","pendiente","completada","cancelada","rechazada"].includes(r.estado) && r.estado?.toUpperCase()}
                             </span>
+                            {r.estado === "rechazada" && r.motivo_rechazo && (
+                              <div className="fz-time-sub" style={{ color: "#fca5a5", marginTop: "4px" }}>
+                                Motivo: {r.motivo_rechazo}
+                              </div>
+                            )}
                           </td>
                           <td>
                             <button
@@ -882,6 +881,11 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
                               {r.estado === "rechazada"   && "❌ RECHAZADA"}
                               {!["confirmada","pendiente","completada","cancelada","rechazada"].includes(r.estado) && r.estado?.toUpperCase()}
                             </span>
+                            {r.estado === "rechazada" && r.motivo_rechazo && (
+                              <div className="fz-time-sub" style={{ color: "#fca5a5", marginTop: "4px" }}>
+                                Motivo: {r.motivo_rechazo}
+                              </div>
+                            )}
                           </td>
                           <td>
                             <div className="fz-action-btns">

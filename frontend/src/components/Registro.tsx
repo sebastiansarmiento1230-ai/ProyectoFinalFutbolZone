@@ -175,8 +175,8 @@ function Registro({ onRegisterSuccess, onSwitchToLogin, onGoHome }: RegistroProp
       } else {
         setMensaje({ texto: res.message || "No se pudo reenviar el código.", tipo: "error" });
       }
-    } catch {
-      setMensaje({ texto: "Error al solicitar reenvío.", tipo: "error" });
+    } catch (err: any) {
+      setMensaje({ texto: err?.message || "Error al solicitar reenvío.", tipo: "error" });
     } finally {
       setCargando(false);
     }

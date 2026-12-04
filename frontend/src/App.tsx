@@ -13,12 +13,12 @@ import FutbolLoadingIntro from "./components/FutbolLoadingIntro";
 import WhatsappFloat from "./components/WhatsappFloat";
 import NotificacionesPill from "./components/NotificacionesPill";
 import UbicacionMapa from "./components/UbicacionMapa";
-import AnuncioBanner from "./components/AnuncioBanner";
+import AnuncioBanner, { type ComunicadoItem } from "./components/AnuncioBanner";
 import TablonRetos from "./components/TablonRetos";
 import ThemeJoystick from "./components/ThemeJoystick";
 import FutbolZoneAssistant from "./components/FutbolZoneAssistant";
 import Icons from "./components/Icons";
-import { getStoredUser, removeAuthToken } from "./services/api";
+import { api, getStoredUser, removeAuthToken, subscribeRealtimeEvents } from "./services/api";
 
 type VistaActual = "landing" | "login" | "registro" | "reserva" | "admin_dashboard" | "client_dashboard";
 
@@ -27,12 +27,10 @@ function App() {
   const [usuario, setUsuario] = useState<any | null>(null);
   const [canchaParaReservar, setCanchaParaReservar] = useState<any | null>(null);
 
-  // Estado del Anuncio Global del Admin
-  const [anuncioGlobal, setAnuncioGlobal] = useState<{ titulo: string; mensaje: string; activo: boolean } | null>({
-    titulo: "PROMO NOCTURNA",
-    mensaje: "Aprovecha 20% de descuento en partidos nocturnos ingresando el cupón FUTBOL2026",
-    activo: true,
-  });
+  // Estado de Comunicados Globales desde BD real
+  const [comunicadosActivos, setComunicadosActivos] = useState<ComunicadoItem[]>([]);
+  const [anuncioGlobal, setAnuncioGlobal] = useState<ComunicadoItem | null>(null);
+  const [comunicadoModalId, setComunicadoModalId] = useState<number | null>(null);
 
   // Estado del Tema (Modo Claro / Oscuro)
   const [tema, setTema] = useState<"claro" | "oscuro">(() => {
@@ -42,11 +40,35 @@ function App() {
   // Estado del Modo de Visualización (Computador / Celular)
   const [modoDispositivo, setModoDispositivo] = useState<"computador" | "celular">("computador");
 
+  const cargarComunicados = async () => {
+    try {
+      const res = await api.obtenerComunicadosPublicos();
+      if (res.success && Array.isArray(res.data)) {
+        setComunicadosActivos(res.data);
+        setAnuncioGlobal(res.data.length > 0 ? res.data[0] : null);
+      }
+    } catch {
+      // mantener estado actual si hay fallo temporal de red
+    }
+  };
+
   useEffect(() => {
     const userGuardado = getStoredUser();
     if (userGuardado) {
       setUsuario(userGuardado);
     }
+    cargarComunicados();
+
+    const unsubSSE = subscribeRealtimeEvents((ev) => {
+      if (ev.type === "nuevo_comunicado") {
+        cargarComunicados();
+      }
+    });
+    const timer = window.setInterval(cargarComunicados, 15000);
+    return () => {
+      unsubSSE();
+      clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -100,6 +122,23 @@ function App() {
     setUsuario(null);
     setCanchaParaReservar(null);
     setVista("landing");
+  };
+
+  const manejarNavegacionNotificacion = (destino: string) => {
+    if (destino.startsWith("comunicado:")) {
+      const cid = Number(destino.split(":")[1]);
+      setCanchaParaReservar(null);
+      setVista("landing");
+      cargarComunicados();
+      if (!isNaN(cid) && cid > 0) {
+        setComunicadoModalId(cid);
+      }
+      window.setTimeout(() => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }, 80);
+      return;
+    }
+    setVista(destino as VistaActual);
   };
 
   const irADashboard = () => {
@@ -170,7 +209,10 @@ function App() {
       <>
         <DashboardAdmin
           onLogout={cerrarSesion}
-          onPublicarAnuncio={(nuevoAnuncio) => setAnuncioGlobal(nuevoAnuncio)}
+          onPublicarAnuncio={(nuevoAnuncio) => {
+            setAnuncioGlobal(nuevoAnuncio);
+            cargarComunicados();
+          }}
         />
         {assistantWidget}
       </>
@@ -185,6 +227,7 @@ function App() {
           usuario={usuario}
           onLogout={cerrarSesion}
           onGoToBooking={() => setVista("landing")}
+          onNavigateNotification={manejarNavegacionNotificacion}
         />
         {assistantWidget}
       </>
@@ -204,8 +247,13 @@ function App() {
         )}
 
         <div className={`app-main-wrapper ${tema === "oscuro" ? "dark-mode" : ""} ${vista === "login" || vista === "registro" ? "fz-bg-faded-active" : ""}`}>
-          {/* ANUNCIO GLOBAL DEL ADMIN */}
-          <AnuncioBanner anuncio={anuncioGlobal} />
+          {/* ANUNCIO / COMUNICADO GLOBAL DEL ADMIN */}
+          <AnuncioBanner
+            anuncio={anuncioGlobal}
+            comunicados={comunicadosActivos}
+            comunicadoSeleccionadoId={comunicadoModalId}
+            onCerrarModal={() => setComunicadoModalId(null)}
+          />
 
           {/* HEADER */}
           <header className="header-zone">
@@ -229,7 +277,7 @@ function App() {
           {usuario && (
             <NotificacionesPill
               key={usuario.id}
-              onNavigate={(vistaDestino) => setVista(vistaDestino as VistaActual)}
+              onNavigate={manejarNavegacionNotificacion}
             />
           )}
 

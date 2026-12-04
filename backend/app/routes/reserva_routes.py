@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.config.database import get_db
@@ -71,6 +72,12 @@ def cancelar(id: int, db: Session = Depends(get_db), usuario_actual: dict = Depe
 
 # ── Cambiar estado directo (solo admin) ─────────────────
 @router.patch("/{id}/estado")
-def cambiar_estado(id: int, estado: str, db: Session = Depends(get_db), admin_actual: dict = Depends(get_admin_actual)):
-    body = ReservaUpdateSchema(estado=estado)
+def cambiar_estado(
+    id: int,
+    estado: str,
+    motivo_rechazo: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    admin_actual: dict = Depends(get_admin_actual),
+):
+    body = ReservaUpdateSchema(estado=estado, motivo_rechazo=motivo_rechazo)
     return update_reserva(id, body, db)

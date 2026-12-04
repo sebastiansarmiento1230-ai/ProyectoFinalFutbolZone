@@ -1,8 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import "./DashboardAdmin.css";
 import * as XLSX from "xlsx";
-import { api } from "../services/api";
-import { notificarAdmin, notificarCliente, notificarTodosLosUsuarios } from "../services/notifications";
+import { api, subscribeRealtimeEvents } from "../services/api";
 import NotificacionesPill from "./NotificacionesPill";
 
 interface DashboardAdminProps {
@@ -24,11 +23,20 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
   const [busquedaReserva, setBusquedaReserva] = useState<string>("");
   const [filtroCanchaReserva, setFiltroCanchaReserva] = useState<string>("todas");
   const [filtroFechaReserva, setFiltroFechaReserva] = useState<string>("");
+  const [busquedaCliente, setBusquedaCliente] = useState<string>("");
 
-  // Anuncio Global
-  const [tituloAnuncio, setTituloAnuncio] = useState<string>("PROMO NOCTURNA 10% OFF");
-  const [mensajeAnuncio, setMensajeAnuncio] = useState<string>("Aprovecha 10% de descuento en reservas nocturnas los jueves ingresando el cupón SENA20");
+  // Modales de Detalle e Historial y Rechazo
+  const [reservaDetalleModal, setReservaDetalleModal] = useState<any | null>(null);
+  const [reservaParaRechazar, setReservaParaRechazar] = useState<any | null>(null);
+  const [motivoRechazoInput, setMotivoRechazoInput] = useState<string>("");
+  const [clienteHistorialModal, setClienteHistorialModal] = useState<any | null>(null);
+
+  // Comunicados en Vivo (BD real)
+  const [tituloAnuncio, setTituloAnuncio] = useState<string>("");
+  const [mensajeAnuncio, setMensajeAnuncio] = useState<string>("");
   const [anuncioActivo, setAnuncioActivo] = useState<boolean>(true);
+  const [comunicadosAdmin, setComunicadosAdmin] = useState<any[]>([]);
+  const [publicandoComunicado, setPublicandoComunicado] = useState<boolean>(false);
 
   // Formulario de Nueva Cancha
   const [nuevaCancha, setNuevaCancha] = useState({
@@ -72,35 +80,60 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
   const [periodoMetricas, setPeriodoMetricas] = useState<"semana" | "mes" | "ano">("mes");
   const [mesActual] = useState<string>("Agosto 2026");
 
-  useEffect(() => {
-    cargarDatosAdmin();
-  }, []);
-
   const mostrarAlerta = (texto: string, tipo: "exito" | "error" = "exito") => {
     setFeedbackMsg({ texto, tipo });
     setTimeout(() => setFeedbackMsg(null), 4000);
   };
 
-  const cargarDatosAdmin = async () => {
-    setCargando(true);
+  const cargarDatosAdmin = useCallback(async (silencioso: boolean = false) => {
+    if (!silencioso) setCargando(true);
     try {
-      const [resCanchas, resReservas, resUsuarios, resEmpleados] = await Promise.all([
+      const [resCanchas, resReservas, resUsuarios, resEmpleados, resComunicados] = await Promise.all([
         api.obtenerCanchas(false),
         api.obtenerReservas(),
         api.obtenerClientes(),
         api.obtenerEmpleados ? api.obtenerEmpleados() : Promise.resolve({ success: true, data: [] }),
+        api.obtenerComunicadosAdmin().catch(() => ({ success: false, data: [] })),
       ]);
 
       if (resCanchas.success) setCanchas(resCanchas.data || []);
       if (resReservas.success) setReservas(resReservas.data || []);
       if (resUsuarios.success) setUsuarios(resUsuarios.data || []);
       if (resEmpleados && resEmpleados.success) setEmpleados(resEmpleados.data || []);
-    } catch (err) {
-      console.warn("Error cargando datos de administración:", err);
+      if (resComunicados && resComunicados.success) setComunicadosAdmin(resComunicados.data || []);
+    } catch (err: any) {
+      if (!silencioso) {
+        mostrarAlerta(err.message || "Error cargando datos de administración.", "error");
+      }
     } finally {
-      setCargando(false);
+      if (!silencioso) setCargando(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    cargarDatosAdmin(false);
+
+    const unsubSSE = subscribeRealtimeEvents((ev) => {
+      if (
+        ev.type === "nueva_reserva" ||
+        ev.type === "reserva_actualizada" ||
+        ev.type === "nuevo_usuario" ||
+        ev.type === "nueva_notificacion" ||
+        ev.type === "nuevo_comunicado"
+      ) {
+        cargarDatosAdmin(true);
+      }
+    });
+
+    const intervalo = window.setInterval(() => {
+      cargarDatosAdmin(true);
+    }, 10000);
+
+    return () => {
+      unsubSSE();
+      clearInterval(intervalo);
+    };
+  }, [cargarDatosAdmin]);
 
   /* ══════════════════════════════════════════
      CRUD 1: CANCHAS
@@ -120,12 +153,8 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
           direccion: "Calle 63 # 28-45, Sede Central (El Campín)",
           descripcion: "",
         });
-        notificarAdmin({
-          titulo: "Cancha Registrada",
-          mensaje: `Se ha añadido la cancha ${nuevaCancha.nombre} (${nuevaCancha.tipo}) a la base de datos.`,
-          tipo: "sistema",
-        });
         window.dispatchEvent(new Event("fz_canchas_update"));
+        window.dispatchEvent(new Event("fz_notification_update"));
         cargarDatosAdmin();
       }
     } catch (err: any) {
@@ -198,11 +227,7 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
       if (res.success) {
         mostrarAlerta("¡Reserva agendada exitosamente desde Administración!");
         setMostrarFormReservaAdmin(false);
-        notificarAdmin({
-          titulo: "Reserva Creada por Admin",
-          mensaje: `Se agendó turno en cancha ID #${nuevaReservaAdmin.cancha_id} para el ${nuevaReservaAdmin.fecha}.`,
-          tipo: "reserva",
-        });
+        window.dispatchEvent(new Event("fz_notification_update"));
         cargarDatosAdmin();
       }
     } catch (err: any) {
@@ -210,74 +235,10 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
     }
   };
 
-  const cambiarEstadoReserva = async (id: number, nuevoEstado: string) => {
+  const cambiarEstadoReserva = async (id: number, nuevoEstado: string, motivoRechazo?: string) => {
     try {
-      const res = await api.actualizarReserva(id, { estado: nuevoEstado });
+      const res = await api.actualizarEstadoReserva(id, nuevoEstado, motivoRechazo);
       if (res.success) {
-        const reservaModificada = reservas.find((r) => r.id === id);
-        const nomCancha  = reservaModificada?.cancha_nombre || "la cancha";
-        const nomCliente = reservaModificada?.cliente || reservaModificada?.cliente_nombre || "Cliente";
-        const fechaRes   = reservaModificada?.fecha || "la fecha agendada";
-        const usuarioId  = reservaModificada?.usuario_id;
-
-        // Notificaciones localStorage (complementan las de BD)
-        if (nuevoEstado === "confirmada") {
-          // Guardar flag para saludo de bienvenida en el dashboard del cliente
-          localStorage.setItem("fz_reserva_recien_confirmada", JSON.stringify({
-            cancha: nomCancha,
-            fecha: fechaRes,
-            id,
-            timestamp: Date.now()
-          }));
-
-          notificarCliente(usuarioId, {
-            titulo: "✅ Reserva Confirmada por la Sede",
-            mensaje: `Tu reserva en ${nomCancha} para el ${fechaRes} ha sido CONFIRMADA. Te esperamos en la sede deportiva.`,
-            tipo: "reserva",
-            accionVista: "client_dashboard",
-          });
-          notificarAdmin({
-            titulo: "Reserva Aprobada",
-            mensaje: `Se confirmó exitosamente la reserva #${id} (${nomCliente}).`,
-            tipo: "reserva",
-            accionVista: "admin_dashboard",
-          });
-        } else if (nuevoEstado === "rechazada") {
-          notificarCliente(usuarioId, {
-            titulo: "❌ Solicitud Rechazada",
-            mensaje: `Tu solicitud para ${nomCancha} el ${fechaRes} fue rechazada por el administrador. Puedes consultar otros horarios.`,
-            tipo: "reserva",
-            accionVista: "client_dashboard",
-          });
-          notificarAdmin({
-            titulo: "Reserva Rechazada",
-            mensaje: `Se rechazó la reserva #${id} (${nomCliente}). El horario quedó disponible.`,
-            tipo: "reserva",
-            accionVista: "admin_dashboard",
-          });
-        } else if (nuevoEstado === "completada") {
-          notificarCliente(usuarioId, {
-            titulo: "🏆 Partido Finalizado",
-            mensaje: `¡Gracias por jugar en FutbolZone! Tu partido en ${nomCancha} fue registrado como completado.`,
-            tipo: "reserva",
-            accionVista: "client_dashboard",
-          });
-        } else if (nuevoEstado === "cancelada") {
-          notificarCliente(usuarioId, {
-            titulo: "🚫 Reserva Cancelada",
-            mensaje: `Tu turno para el ${fechaRes} en ${nomCancha} fue cancelado por la administración.`,
-            tipo: "reserva",
-            accionVista: "client_dashboard",
-          });
-          notificarAdmin({
-            titulo: "Reserva Cancelada",
-            mensaje: `Se canceló la reserva #${id} (${nomCliente}). El horario ha quedado disponible.`,
-            tipo: "reserva",
-            accionVista: "admin_dashboard",
-          });
-        }
-
-        // Dispatch evento para que las Pills en la misma sesión actualicen
         window.dispatchEvent(new Event("fz_notification_update"));
         mostrarAlerta(`Estado de reserva #${id} actualizado a ${nuevoEstado.toUpperCase()}.`);
       }
@@ -285,6 +246,16 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
     } catch (err: any) {
       mostrarAlerta("Error actualizando estado: " + err.message, "error");
     }
+  };
+
+  const confirmarRechazoReserva = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reservaParaRechazar) return;
+    const id = reservaParaRechazar.id;
+    const motivo = motivoRechazoInput.trim();
+    setReservaParaRechazar(null);
+    setMotivoRechazoInput("");
+    await cambiarEstadoReserva(id, "rechazada", motivo || undefined);
   };
 
   const cambiarMetodoPago = async (id: number, metodo: string) => {
@@ -344,11 +315,6 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
           mostrarAlerta(`Personal ${nuevoEmpleado.nombre} ${nuevoEmpleado.apellido} registrado exitosamente.`);
           setMostrarFormEmpleado(false);
           setNuevoEmpleado({ nombre: "", apellido: "", cargo: "Coordinador de Sede", telefono: "", email: "" });
-          notificarAdmin({
-            titulo: "Personal Registrado",
-            mensaje: `Se ha añadido a ${nuevoEmpleado.nombre} (${nuevoEmpleado.cargo}) al staff.`,
-            tipo: "sistema",
-          });
           cargarDatosAdmin();
         }
       }
@@ -432,22 +398,51 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
   };
 
   /* ══════════════════════════════════════════
-     CRUD 5: ANUNCIOS Y COMUNICADOS
+     CRUD 5: COMUNICADOS EN VIVO (BD REAL)
      ══════════════════════════════════════════ */
-  const guardarAnuncioGlobal = (e: React.FormEvent) => {
+  const guardarAnuncioGlobal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (onPublicarAnuncio) {
-      onPublicarAnuncio({
-        titulo: tituloAnuncio,
-        mensaje: mensajeAnuncio,
+    if (!tituloAnuncio.trim() || !mensajeAnuncio.trim()) {
+      mostrarAlerta("Debes ingresar el título y contenido del comunicado.", "error");
+      return;
+    }
+    setPublicandoComunicado(true);
+    try {
+      const res = await api.publicarComunicado({
+        titulo: tituloAnuncio.trim(),
+        contenido: mensajeAnuncio.trim(),
         activo: anuncioActivo,
       });
-      notificarTodosLosUsuarios({
-        titulo: `Comunicado: ${tituloAnuncio}`,
-        mensaje: mensajeAnuncio,
-        tipo: "promocion",
-      });
-      mostrarAlerta("El comunicado ha sido actualizado y publicado en toda la plataforma.");
+      if (res.success) {
+        if (onPublicarAnuncio) {
+          onPublicarAnuncio({
+            titulo: tituloAnuncio.trim(),
+            mensaje: mensajeAnuncio.trim(),
+            activo: anuncioActivo,
+          });
+        }
+        setTituloAnuncio("");
+        setMensajeAnuncio("");
+        window.dispatchEvent(new Event("fz_notification_update"));
+        mostrarAlerta(res.message || "Comunicado publicado y notificado a todos los usuarios registrados.");
+        cargarDatosAdmin(true);
+      }
+    } catch (err: any) {
+      mostrarAlerta("Error publicando comunicado: " + err.message, "error");
+    } finally {
+      setPublicandoComunicado(false);
+    }
+  };
+
+  const toggleEstadoComunicado = async (comunicado: any) => {
+    try {
+      const res = await api.cambiarEstadoComunicado(comunicado.id, !comunicado.activo);
+      if (res.success) {
+        mostrarAlerta(`Comunicado "${comunicado.titulo}" ${!comunicado.activo ? "activado" : "desactivado"}.`);
+        cargarDatosAdmin(true);
+      }
+    } catch (err: any) {
+      mostrarAlerta("Error actualizando comunicado: " + err.message, "error");
     }
   };
 
@@ -529,6 +524,27 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
 
     return true;
   });
+
+  // Filtrado reactivo de clientes reales (por nombre completo, correo o teléfono)
+  const clientesFiltrados = usuarios.filter((u) => {
+    if (!busquedaCliente.trim()) return true;
+    const q = busquedaCliente.toLowerCase().trim();
+    const nom = (u.nombre_completo || `${u.nombre || ""} ${u.apellido || ""}`).toLowerCase();
+    const mail = (u.email || "").toLowerCase();
+    const tel = (u.telefono || "").toLowerCase();
+    return nom.includes(q) || mail.includes(q) || tel.includes(q) || String(u.id).includes(q);
+  });
+
+  const formatearFechaCorta = (raw?: string | null) => {
+    if (!raw) return "—";
+    try {
+      const d = new Date(raw.includes("T") ? raw : raw.replace(" ", "T"));
+      if (isNaN(d.getTime())) return raw;
+      return d.toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" });
+    } catch {
+      return raw;
+    }
+  };
 
   return (
     <div className="fz-dashboard-layout">
@@ -654,7 +670,7 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
               </button>
             )}
 
-            <button type="button" className="fz-btn-refresh" onClick={cargarDatosAdmin} title="Recargar datos">
+            <button type="button" className="fz-btn-refresh" onClick={() => cargarDatosAdmin(false)} title="Recargar datos">
               Actualizar Datos
             </button>
           </div>
@@ -1409,6 +1425,14 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
                           </td>
                           <td>
                             <div className="fz-action-btns">
+                              <button
+                                type="button"
+                                className="fz-btn-sm"
+                                title="Consultar información completa de la reserva"
+                                onClick={() => setReservaDetalleModal(r)}
+                              >
+                                👁️ Detalles
+                              </button>
                               {/* PENDIENTE → ACEPTAR o RECHAZAR */}
                               {r.estado === "pendiente" && (
                                 <>
@@ -1430,9 +1454,8 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
                                     style={{ background: "rgba(127,29,29,0.3)", color: "#fca5a5", border: "1px solid #7f1d1d" }}
                                     title="Rechazar solicitud y notificar al cliente"
                                     onClick={() => {
-                                      if (confirm(`¿Rechazar la solicitud #${r.id} de ${r.cliente || r.cliente_nombre || "este cliente"}?`)) {
-                                        cambiarEstadoReserva(r.id, "rechazada");
-                                      }
+                                      setReservaParaRechazar(r);
+                                      setMotivoRechazoInput("");
                                     }}
                                   >
                                     ❌ Rechazar
@@ -1548,6 +1571,33 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
               </div>
             )}
 
+            <div className="fz-reservation-search-bar" style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "16px", background: "rgba(16, 185, 129, 0.05)", padding: "14px", borderRadius: "10px", border: "1px solid rgba(16, 185, 129, 0.2)" }}>
+              <div style={{ flex: "1 1 280px" }}>
+                <input
+                  type="text"
+                  placeholder="🔍 Buscar cliente por nombre completo, correo o teléfono..."
+                  value={busquedaCliente}
+                  onChange={(e) => setBusquedaCliente(e.target.value)}
+                  style={{ width: "100%", padding: "10px 14px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+                />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span className="fz-count-badge">
+                  Mostrando {clientesFiltrados.length} de {usuarios.length} clientes
+                </span>
+                {busquedaCliente && (
+                  <button
+                    type="button"
+                    className="fz-btn-outline"
+                    onClick={() => setBusquedaCliente("")}
+                    style={{ padding: "8px 12px" }}
+                  >
+                    ✕ Limpiar
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="fz-table-responsive">
               <table className="fz-data-table">
                 <thead>
@@ -1556,44 +1606,66 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
                     <th>Nombre Completo</th>
                     <th>Correo Electrónico</th>
                     <th>Teléfono</th>
-                    <th>Total Reservas</th>
+                    <th>Fecha de Registro</th>
+                    <th>Reservas (Total / Estados)</th>
                     <th>Estado de Cuenta</th>
                     <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {usuarios.map((u) => (
-                    <tr key={u.id}>
-                      <td>#{u.id}</td>
-                      <td><strong>{u.nombre} {u.apellido}</strong></td>
-                      <td>{u.email}</td>
-                      <td>{u.telefono || "No registrado"}</td>
-                      <td><span className="fz-count-badge">{u.total_reservas || 0} partidos</span></td>
-                      <td>
-                        <span className={`fz-status-pill ${u.activo !== false ? "active" : "inactive"}`}>
-                          {u.activo !== false ? "ACTIVO" : "INACTIVO"}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="fz-action-btns">
-                          <button
-                            type="button"
-                            className="fz-btn-sm"
-                            onClick={() => setUsuarioParaEditar(u)}
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            className={u.activo !== false ? "fz-btn-action-cancel" : "fz-btn-action-confirm"}
-                            onClick={() => toggleEstadoUsuario(u)}
-                          >
-                            {u.activo !== false ? "Desactivar" : "Reactivar"}
-                          </button>
-                        </div>
+                  {clientesFiltrados.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} style={{ textAlign: "center", padding: "35px", color: "#64748b" }}>
+                        No se encontraron usuarios registrados con ese criterio.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    clientesFiltrados.map((u) => (
+                      <tr key={u.id}>
+                        <td>#{u.id}</td>
+                        <td><strong>{u.nombre_completo || `${u.nombre} ${u.apellido}`}</strong></td>
+                        <td>{u.email}</td>
+                        <td>{u.telefono || "No registrado"}</td>
+                        <td>{formatearFechaCorta(u.creado_en)}</td>
+                        <td>
+                          <span className="fz-count-badge">{u.total_reservas || 0} reservas</span>
+                          <div className="fz-time-sub" style={{ marginTop: "4px" }}>
+                            ⏳ {u.reservas_pendientes || 0} · ✅ {u.reservas_confirmadas || 0} · ❌ {u.reservas_rechazadas || 0}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`fz-status-pill ${u.activo !== false ? "active" : "inactive"}`}>
+                            {u.activo !== false ? "ACTIVO" : "INACTIVO"}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="fz-action-btns">
+                            <button
+                              type="button"
+                              className="fz-btn-sm"
+                              onClick={() => setClienteHistorialModal(u)}
+                            >
+                              Historial
+                            </button>
+                            <button
+                              type="button"
+                              className="fz-btn-sm"
+                              onClick={() => setUsuarioParaEditar(u)}
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              className={u.activo !== false ? "fz-btn-action-cancel" : "fz-btn-action-confirm"}
+                              onClick={() => toggleEstadoUsuario(u)}
+                            >
+                              {u.activo !== false ? "Desactivar" : "Reactivar"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1761,19 +1833,20 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
           </div>
         )}
 
-        {/* ── VISTA 6: COMUNICADOS EN VIVO (CRUD) ── */}
+        {/* ── VISTA 6: COMUNICADOS EN VIVO (BD REAL) ── */}
         {tabActiva === "anuncios" && (
           <div className="fz-subview-card">
             <form onSubmit={guardarAnuncioGlobal} className="fz-form-inline">
-              <h3>Publicar / Modificar Comunicado en Vivo</h3>
+              <h3>Publicar Comunicado General en Vivo</h3>
               <p className="fz-form-subtitle">
-                Este mensaje se desplegará en la barra superior de la plataforma para todos los usuarios.
+                Al publicar, el comunicado se guardará en la base de datos, aparecerá en el inicio y enviará una notificación persistente a todos los usuarios registrados.
               </p>
 
               <div className="fz-field">
                 <label>Título del Comunicado *</label>
                 <input
                   type="text"
+                  placeholder="Ej. Horario especial fin de semana / Torneo Relámpago"
                   value={tituloAnuncio}
                   onChange={(e) => setTituloAnuncio(e.target.value)}
                   required
@@ -1781,9 +1854,10 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
               </div>
 
               <div className="fz-field" style={{ marginTop: "12px" }}>
-                <label>Mensaje Detallado *</label>
+                <label>Contenido del Comunicado *</label>
                 <textarea
-                  rows={3}
+                  rows={4}
+                  placeholder="Escribe aquí el mensaje completo para los usuarios de FutbolZone..."
                   value={mensajeAnuncio}
                   onChange={(e) => setMensajeAnuncio(e.target.value)}
                   required
@@ -1797,25 +1871,238 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
                     checked={anuncioActivo}
                     onChange={(e) => setAnuncioActivo(e.target.checked)}
                   />
-                  <span>Mostrar de inmediato en el banner de la plataforma</span>
+                  <span>Mostrar activo en la página principal de FutbolZone</span>
                 </label>
               </div>
 
               <div className="fz-form-actions">
-                <button type="submit" className="fz-btn-primary">Publicar Comunicado</button>
-                <button
-                  type="button"
-                  className="fz-btn-outline"
-                  onClick={() => {
-                    setAnuncioActivo(false);
-                    if (onPublicarAnuncio) onPublicarAnuncio({ titulo: "", mensaje: "", activo: false });
-                    mostrarAlerta("Comunicado retirado de la plataforma.");
-                  }}
-                >
-                  Desactivar Comunicado
+                <button type="submit" className="fz-btn-primary" disabled={publicandoComunicado}>
+                  {publicandoComunicado ? "Publicando..." : "Publicar Comunicado"}
                 </button>
               </div>
             </form>
+
+            <div style={{ marginTop: "28px" }}>
+              <h3 style={{ marginBottom: "12px" }}>Comunicaciones Publicadas ({comunicadosAdmin.length})</h3>
+              {comunicadosAdmin.length === 0 ? (
+                <p style={{ color: "#64748b", padding: "16px 0" }}>
+                  No hay comunicados publicados todavía.
+                </p>
+              ) : (
+                <div className="fz-table-responsive">
+                  <table className="fz-data-table">
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>Título</th>
+                        <th>Contenido</th>
+                        <th>Publicado por</th>
+                        <th>Fecha y Hora</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {comunicadosAdmin.map((c) => (
+                        <tr key={c.id}>
+                          <td><strong>#{c.id}</strong></td>
+                          <td><strong>{c.titulo}</strong></td>
+                          <td style={{ maxWidth: "340px", whiteSpace: "pre-wrap" }}>{c.contenido}</td>
+                          <td>{c.admin_nombre || "Administrador"}</td>
+                          <td>{formatearFechaCorta(c.creado_en)}</td>
+                          <td>
+                            <span className={`fz-status-pill ${c.activo ? "active" : "inactive"}`}>
+                              {c.activo ? "ACTIVO" : "INACTIVO"}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className={c.activo ? "fz-btn-action-cancel" : "fz-btn-action-confirm"}
+                              onClick={() => toggleEstadoComunicado(c)}
+                            >
+                              {c.activo ? "Desactivar" : "Activar"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ── MODAL DETALLES COMPLETOS DE RESERVA ── */}
+        {reservaDetalleModal && (
+          <div className="fz-floating-auth-backdrop" onClick={() => setReservaDetalleModal(null)}>
+            <div className="fz-floating-auth-card" style={{ maxWidth: "640px", textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
+              <div className="fz-floating-card-header">
+                <button type="button" className="fz-btn-modal-close-corner" onClick={() => setReservaDetalleModal(null)}>✕</button>
+                <h2>Detalle de Reserva #{reservaDetalleModal.id}</h2>
+                <p>Información completa de la solicitud registrada en base de datos</p>
+              </div>
+              <div className="fz-floating-card-body">
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "14px" }}>
+                  <div><strong>Usuario:</strong><br />{reservaDetalleModal.cliente_nombre || reservaDetalleModal.cliente}</div>
+                  <div><strong>Correo:</strong><br />{reservaDetalleModal.cliente_email || "No registrado"}</div>
+                  <div><strong>Teléfono:</strong><br />{reservaDetalleModal.cliente_telefono || "No registrado"}</div>
+                  <div><strong>Cancha:</strong><br />{reservaDetalleModal.cancha_nombre} ({reservaDetalleModal.cancha_tipo || "Sintética"})</div>
+                  <div><strong>Fecha de reserva:</strong><br />{reservaDetalleModal.fecha}</div>
+                  <div><strong>Horario:</strong><br />{reservaDetalleModal.hora_inicio?.substring(0, 5)} - {reservaDetalleModal.hora_fin?.substring(0, 5)}</div>
+                  <div><strong>Duración:</strong><br />{reservaDetalleModal.duracion || `${reservaDetalleModal.duracion_horas || 1} hora(s)`}</div>
+                  <div><strong>Valor total:</strong><br />${(Number(reservaDetalleModal.precio_total) || 0).toLocaleString("es-CO")} COP</div>
+                  <div><strong>Estado:</strong><br />{(reservaDetalleModal.estado || "").toUpperCase()}</div>
+                  <div><strong>Fecha de creación:</strong><br />{formatearFechaCorta(reservaDetalleModal.creado_en)}</div>
+                </div>
+
+                <div style={{ marginTop: "14px", padding: "12px", borderRadius: "8px", background: "rgba(15, 23, 42, 0.35)", border: "1px solid rgba(148,163,184,0.2)" }}>
+                  <strong>Servicios / Productos adicionales y notas:</strong>
+                  <p style={{ marginTop: "6px", fontSize: "13px", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
+                    {reservaDetalleModal.servicios_adicionales || reservaDetalleModal.notas || "Ninguno"}
+                  </p>
+                </div>
+
+                {reservaDetalleModal.motivo_rechazo && (
+                  <div style={{ marginTop: "12px", padding: "12px", borderRadius: "8px", background: "rgba(127, 29, 29, 0.25)", border: "1px solid #991b1b" }}>
+                    <strong>Motivo de rechazo:</strong>
+                    <p style={{ marginTop: "4px", fontSize: "13px" }}>{reservaDetalleModal.motivo_rechazo}</p>
+                  </div>
+                )}
+
+                <div className="fz-form-actions" style={{ marginTop: "18px" }}>
+                  {reservaDetalleModal.estado === "pendiente" && (
+                    <>
+                      <button
+                        type="button"
+                        className="fz-btn-action-confirm"
+                        onClick={() => {
+                          const id = reservaDetalleModal.id;
+                          setReservaDetalleModal(null);
+                          cambiarEstadoReserva(id, "confirmada");
+                        }}
+                      >
+                        ✅ Aceptar Reserva
+                      </button>
+                      <button
+                        type="button"
+                        className="fz-btn-action-cancel"
+                        onClick={() => {
+                          const target = reservaDetalleModal;
+                          setReservaDetalleModal(null);
+                          setReservaParaRechazar(target);
+                          setMotivoRechazoInput("");
+                        }}
+                      >
+                        ❌ Rechazar Reserva
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className="fz-btn-outline" onClick={() => setReservaDetalleModal(null)}>
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── MODAL RECHAZAR RESERVA CON MOTIVO ── */}
+        {reservaParaRechazar && (
+          <div className="fz-floating-auth-backdrop" onClick={() => setReservaParaRechazar(null)}>
+            <div className="fz-floating-auth-card" style={{ maxWidth: "500px", textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
+              <div className="fz-floating-card-header">
+                <button type="button" className="fz-btn-modal-close-corner" onClick={() => setReservaParaRechazar(null)}>✕</button>
+                <h2>Rechazar Reserva #{reservaParaRechazar.id}</h2>
+                <p>
+                  Cliente: {reservaParaRechazar.cliente || reservaParaRechazar.cliente_nombre} · {reservaParaRechazar.cancha_nombre} ({reservaParaRechazar.fecha})
+                </p>
+              </div>
+              <div className="fz-floating-card-body">
+                <form onSubmit={confirmarRechazoReserva} className="fz-pro-form">
+                  <div className="fz-pro-field">
+                    <label>Motivo del rechazo (opcional, se enviará al usuario)</label>
+                    <textarea
+                      rows={3}
+                      placeholder="Ej. Mantenimiento programado en la cancha o comprobante de pago no válido."
+                      value={motivoRechazoInput}
+                      onChange={(e) => setMotivoRechazoInput(e.target.value)}
+                    />
+                  </div>
+                  <div className="fz-form-actions">
+                    <button type="submit" className="fz-btn-action-cancel">Confirmar Rechazo</button>
+                    <button type="button" className="fz-btn-outline" onClick={() => setReservaParaRechazar(null)}>Cancelar</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── MODAL HISTORIAL DE RESERVAS DEL CLIENTE ── */}
+        {clienteHistorialModal && (
+          <div className="fz-floating-auth-backdrop" onClick={() => setClienteHistorialModal(null)}>
+            <div className="fz-floating-auth-card" style={{ maxWidth: "740px", textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
+              <div className="fz-floating-card-header">
+                <button type="button" className="fz-btn-modal-close-corner" onClick={() => setClienteHistorialModal(null)}>✕</button>
+                <h2>{clienteHistorialModal.nombre_completo || `${clienteHistorialModal.nombre} ${clienteHistorialModal.apellido}`}</h2>
+                <p>
+                  {clienteHistorialModal.email} · Tel: {clienteHistorialModal.telefono || "No registrado"} · Registrado: {formatearFechaCorta(clienteHistorialModal.creado_en)}
+                </p>
+              </div>
+              <div className="fz-floating-card-body">
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "14px", fontSize: "13px" }}>
+                  <span className="fz-count-badge">Total: {clienteHistorialModal.total_reservas || 0}</span>
+                  <span className="fz-count-badge">⏳ Pendientes: {clienteHistorialModal.reservas_pendientes || 0}</span>
+                  <span className="fz-count-badge">✅ Aceptadas: {clienteHistorialModal.reservas_confirmadas || 0}</span>
+                  <span className="fz-count-badge">❌ Rechazadas: {clienteHistorialModal.reservas_rechazadas || 0}</span>
+                  <span className="fz-count-badge">🏆 Completadas: {clienteHistorialModal.reservas_completadas || 0}</span>
+                </div>
+
+                {(!clienteHistorialModal.historial_reservas || clienteHistorialModal.historial_reservas.length === 0) ? (
+                  <p style={{ color: "#64748b", padding: "16px 0" }}>
+                    Este usuario aún no tiene reservas registradas.
+                  </p>
+                ) : (
+                  <div className="fz-table-responsive" style={{ maxHeight: "340px", overflowY: "auto" }}>
+                    <table className="fz-data-table">
+                      <thead>
+                        <tr>
+                          <th>ID</th>
+                          <th>Cancha</th>
+                          <th>Fecha & Horario</th>
+                          <th>Total</th>
+                          <th>Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {clienteHistorialModal.historial_reservas.map((hr: any) => (
+                          <tr key={hr.id}>
+                            <td><strong>#{hr.id}</strong></td>
+                            <td>{hr.cancha_nombre}</td>
+                            <td>{hr.fecha} ({hr.hora_inicio?.substring(0, 5)} - {hr.hora_fin?.substring(0, 5)})</td>
+                            <td>${(Number(hr.precio_total) || 0).toLocaleString("es-CO")} COP</td>
+                            <td>
+                              <span className={`fz-badge-status ${hr.estado}`}>{hr.estado?.toUpperCase()}</span>
+                              {hr.motivo_rechazo && (
+                                <div className="fz-time-sub">Motivo: {hr.motivo_rechazo}</div>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="fz-form-actions" style={{ marginTop: "16px" }}>
+                  <button type="button" className="fz-btn-outline" onClick={() => setClienteHistorialModal(null)}>
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </main>

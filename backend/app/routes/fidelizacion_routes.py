@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr
-from typing import Optional, List
-import random
+from typing import Optional
+import secrets
+import uuid
 import json
 from datetime import datetime, timedelta, date
 
@@ -12,12 +13,27 @@ from app.models.notificacion_model import NotificacionModel
 from app.models.cupon_model import CuponModel
 from app.models.verificacion_model import VerificacionRegistroModel
 from app.models.fidelizacion_model import PuntosMovimientoModel, FirmaFidelizacionModel
-from app.models.reserva_model import ReservaModel, EstadoReserva
-from app.utils.auth import hash_password, get_usuario_actual
+from app.controllers.notificacion_controller import crear_notificacion, crear_notificacion_admins
+from app.utils.auth import (
+    hash_password,
+    get_usuario_actual,
+    hash_codigo_verificacion,
+    verificar_codigo_hash,
+)
 from app.utils.response import api_response
-from app.utils.email_service import enviar_email
+from app.utils.realtime import realtime_manager
+from app.utils.email_service import (
+    enviar_email_detallado,
+    generar_html_codigo_verificacion,
+    validar_configuracion_smtp,
+)
 
 router = APIRouter(prefix="/api/fidelizacion", tags=["Fidelizacion y Servicios"])
+
+OTP_EXPIRACION_MIN = 15
+OTP_COOLDOWN_SEG = 30
+OTP_MAX_SOLICITUDES = 5
+OTP_MAX_INTENTOS = 5
 
 class RegistroIniciarSchema(BaseModel):
     nombre: str
@@ -41,81 +57,149 @@ class AplicarCuponSchema(BaseModel):
 # ── 1. REGISTRO CON CÓDIGO DE VERIFICACIÓN ─────────────────
 @router.post("/registro/iniciar")
 def iniciar_registro(body: RegistroIniciarSchema, db: Session = Depends(get_db)):
-    existe = db.query(UsuarioModel).filter(UsuarioModel.email == body.correo).first()
+    correo_norm = body.correo.strip().lower()
+    existe = db.query(UsuarioModel).filter(UsuarioModel.email == correo_norm).first()
     if existe:
         return api_response(False, "El correo electrónico ya se encuentra registrado.", error="Duplicate email")
 
-    codigo = str(random.randint(100000, 999999))
+    ok_cfg, faltantes = validar_configuracion_smtp()
+    if not ok_cfg:
+        return api_response(
+            False,
+            f"No es posible enviar el código de verificación porque faltan variables SMTP en el servidor: {', '.join(faltantes)}.",
+            error="SMTP_NOT_CONFIGURED",
+            data={"correo_enviado_real": False, "faltantes": faltantes},
+        )
+
+    ahora = datetime.utcnow()
+    verif = db.query(VerificacionRegistroModel).filter(VerificacionRegistroModel.email == correo_norm).first()
+
+    if verif and not verif.verificado and verif.ultimo_envio:
+        transcurrido = (ahora - verif.ultimo_envio).total_seconds()
+        if transcurrido < OTP_COOLDOWN_SEG:
+            espera = int(OTP_COOLDOWN_SEG - transcurrido) + 1
+            return api_response(
+                False,
+                f"Por seguridad, espera {espera} segundos antes de solicitar otro código.",
+                error="Cooldown active",
+            )
+        ventana_inicio = ahora - timedelta(minutes=OTP_EXPIRACION_MIN)
+        if verif.creado_en and verif.creado_en >= ventana_inicio and (verif.solicitudes_count or 0) >= OTP_MAX_SOLICITUDES:
+            return api_response(
+                False,
+                "Has alcanzado el límite de solicitudes de código. Intenta nuevamente en unos minutos.",
+                error="Rate limit exceeded",
+            )
+
+    codigo = f"{secrets.randbelow(900000) + 100000}"
+    codigo_hash = hash_codigo_verificacion(correo_norm, codigo)
+    expira_en = ahora + timedelta(minutes=OTP_EXPIRACION_MIN)
+
     datos_temp = {
-        "nombre": body.nombre,
-        "apellido": body.apellido,
-        "correo": body.correo,
-        "telefono": body.telefono or "",
-        "password_hash": hash_password(body.password)
+        "nombre": body.nombre.strip(),
+        "apellido": body.apellido.strip(),
+        "correo": correo_norm,
+        "telefono": (body.telefono or "").strip(),
+        "password_hash": hash_password(body.password),
     }
 
-    # Guardar o actualizar registro de verificación
-    verif = db.query(VerificacionRegistroModel).filter(VerificacionRegistroModel.email == body.correo).first()
     if not verif:
         verif = VerificacionRegistroModel(
-            email=body.correo,
-            codigo=codigo,
+            email=correo_norm,
+            codigo=codigo_hash,
             datos_temporales=json.dumps(datos_temp),
             intentos=0,
-            verificado=False
+            solicitudes_count=1,
+            verificado=False,
+            expira_en=expira_en,
+            ultimo_envio=ahora,
         )
         db.add(verif)
     else:
-        verif.codigo = codigo
+        dentro_ventana = bool(verif.creado_en and verif.creado_en >= (ahora - timedelta(minutes=OTP_EXPIRACION_MIN)))
+        verif.codigo = codigo_hash
         verif.datos_temporales = json.dumps(datos_temp)
         verif.intentos = 0
+        verif.solicitudes_count = ((verif.solicitudes_count or 0) + 1) if dentro_ventana else 1
+        if not dentro_ventana:
+            verif.creado_en = ahora
         verif.verificado = False
-        verif.creado_en = datetime.utcnow()
-    
+        verif.expira_en = expira_en
+        verif.ultimo_envio = ahora
+
     db.commit()
 
-    # Intentar enviar correo con el código
     asunto = "⚽ Tu Código de Verificación FutbolZone"
-    cuerpo = f"""
-    <h2>¡Hola {body.nombre}! Bienvenido a FutbolZone</h2>
-    <p>Para completar tu registro oficial en nuestra plataforma deportiva, introduce el siguiente código de 6 dígitos:</p>
-    <div style="font-size: 24px; font-weight: bold; color: #10b981; letter-spacing: 5px; padding: 12px; background: #f0fdf4; border-radius: 8px; display: inline-block;">
-        {codigo}
-    </div>
-    <p>Este código expira en 10 minutos. Si no solicitaste este registro, puedes ignorar este mensaje.</p>
-    """
-    try:
-        enviar_email(body.correo, asunto, cuerpo)
-    except Exception as e:
-        print(f"[Email Error] No se pudo enviar código a {body.correo}: {e}")
+    cuerpo_html = generar_html_codigo_verificacion(datos_temp["nombre"], codigo)
+    cuerpo_txt = (
+        f"Hola {datos_temp['nombre']},\n\n"
+        f"Tu código de verificación de FutbolZone es: {codigo}\n"
+        f"Válido por {OTP_EXPIRACION_MIN} minutos (un solo uso).\n"
+    )
+    enviado, detalle = enviar_email_detallado(correo_norm, asunto, cuerpo_html, cuerpo_txt)
+    if not enviado:
+        return api_response(
+            False,
+            f"No se pudo enviar el código de verificación a {correo_norm}: {detalle}",
+            error="SMTP_SEND_FAILED",
+            data={"correo_enviado_real": False},
+        )
 
-    return api_response(True, "Código de verificación generado y enviado al correo.", data={"correo": body.correo})
+    return api_response(
+        True,
+        f"Código de verificación enviado a {correo_norm}. Revisa tu bandeja de entrada o spam.",
+        data={"correo": correo_norm, "correo_enviado_real": True, "expira_minutos": OTP_EXPIRACION_MIN},
+    )
+
 
 @router.post("/registro/verificar")
 def verificar_codigo_registro(body: RegistroVerificarSchema, db: Session = Depends(get_db)):
+    correo_norm = body.correo.strip().lower()
+    codigo_norm = body.codigo.strip()
+
     verif = db.query(VerificacionRegistroModel).filter(
-        VerificacionRegistroModel.email == body.correo,
+        VerificacionRegistroModel.email == correo_norm,
         VerificacionRegistroModel.verificado == False
     ).first()
 
     if not verif:
         return api_response(False, "No hay un proceso de verificación pendiente para este correo.", error="Not found")
 
-    if verif.intentos >= 5:
+    if verif.expira_en and datetime.utcnow() > verif.expira_en:
+        return api_response(False, "El código ha expirado. Solicita un nuevo código.", error="Expired code")
+
+    if (verif.intentos or 0) >= OTP_MAX_INTENTOS:
         return api_response(False, "Has superado el límite de intentos. Solicita un nuevo código.", error="Max attempts")
 
-    if verif.codigo != body.codigo.strip():
-        verif.intentos += 1
+    if not verificar_codigo_hash(correo_norm, codigo_norm, verif.codigo):
+        verif.intentos = (verif.intentos or 0) + 1
         db.commit()
-        return api_response(False, f"Código incorrecto. Intentos restantes: {5 - verif.intentos}", error="Invalid code")
+        return api_response(
+            False,
+            f"Código incorrecto. Intentos restantes: {max(OTP_MAX_INTENTOS - verif.intentos, 0)}",
+            error="Invalid code",
+        )
 
-    # Código correcto: Crear usuario
+    # Evitar duplicados en BD
+    existe = db.query(UsuarioModel).filter(UsuarioModel.email == correo_norm).first()
+    if existe:
+        verif.verificado = True
+        db.commit()
+        return api_response(False, "El correo electrónico ya se encuentra registrado.", error="Duplicate email")
+
+    # Código correcto: Crear usuario real en BD
     datos = json.loads(verif.datos_temporales)
+    nombre_limpio = datos["nombre"].strip()
+    apellido_limpio = datos["apellido"].strip()
+    nombre_completo = f"{nombre_limpio} {apellido_limpio}".strip()
+
     nuevo_usuario = UsuarioModel(
-        nombre=datos["nombre"],
-        apellido=datos["apellido"],
-        email=datos["correo"],
-        telefono=datos.get("telefono", ""),
+        uuid=str(uuid.uuid4()),
+        nombre=nombre_limpio,
+        apellido=apellido_limpio,
+        nombre_completo=nombre_completo,
+        email=correo_norm,
+        telefono=datos.get("telefono") or None,
         password_hash=datos["password_hash"],
         rol=RolUsuario.cliente,
         activo=True
@@ -135,81 +219,124 @@ def verificar_codigo_registro(body: RegistroVerificarSchema, db: Session = Depen
         descripcion="Cupón de Bienvenida: 20% de descuento en tu primera reserva"
     )
     db.add(cupon_bienvenida)
+    db.commit()
 
-    # 2. Generar notificación de bienvenida para el cliente
-    notif_cliente = NotificacionModel(
+    # 2. Notificación persistente para el cliente
+    crear_notificacion(
+        db=db,
         usuario_id=nuevo_usuario.id,
         titulo="¡Bienvenido a FutbolZone! ⚽",
-        mensaje=f"Hola {nuevo_usuario.nombre}, tu cuenta ha sido verificada. Tienes un cupón del 20% de descuento esperándote.",
+        mensaje=f"Hola {nuevo_usuario.nombre}, tu cuenta ha sido verificada. Tienes un cupón del 20% de descuento ({cupon_bienvenida.codigo}).",
         tipo="sistema",
-        es_admin=False,
-        accion_vista="client_dashboard"
+        accion_vista="client_dashboard",
     )
-    db.add(notif_cliente)
 
-    # 3. Generar notificación para el Administrador
-    notif_admin = NotificacionModel(
-        usuario_id=None,
-        titulo="Nuevo Cliente Registrado 👤",
-        mensaje=f"Se ha registrado {nuevo_usuario.nombre} {nuevo_usuario.apellido} ({nuevo_usuario.email}) con teléfono {nuevo_usuario.telefono}.",
+    # 3. Notificación persistente para TODOS los administradores y evento en vivo
+    crear_notificacion_admins(
+        db=db,
+        titulo="👤 Nuevo Cliente Registrado",
+        mensaje=f"Se ha registrado {nuevo_usuario.nombre_completo} ({nuevo_usuario.email}){f' - Tel: {nuevo_usuario.telefono}' if nuevo_usuario.telefono else ''}.",
         tipo="sistema",
-        es_admin=True,
-        accion_vista="admin_dashboard"
+        accion_vista="admin_dashboard",
     )
-    db.add(notif_admin)
-
-    db.commit()
+    realtime_manager.publish(
+        "nuevo_usuario",
+        {"id": nuevo_usuario.id, "email": nuevo_usuario.email, "nombre_completo": nuevo_usuario.nombre_completo},
+        target_role="admin",
+    )
 
     return api_response(True, "¡Cuenta verificada y activada con éxito!", data={
         "id": nuevo_usuario.id,
+        "uuid": nuevo_usuario.uuid,
         "nombre": nuevo_usuario.nombre,
+        "nombre_completo": nuevo_usuario.nombre_completo,
         "email": nuevo_usuario.email,
         "cupon_bienvenida": cupon_bienvenida.codigo
     })
 
+
 @router.post("/registro/reenviar")
 def reenviar_codigo(body: ReenviarCodigoSchema, db: Session = Depends(get_db)):
+    correo_norm = body.correo.strip().lower()
     verif = db.query(VerificacionRegistroModel).filter(
-        VerificacionRegistroModel.email == body.correo,
+        VerificacionRegistroModel.email == correo_norm,
         VerificacionRegistroModel.verificado == False
     ).first()
 
     if not verif:
-        return api_response(False, "No existe un registro pendiente para este correo.")
+        return api_response(False, "No existe un registro pendiente para este correo.", error="Not found")
 
-    nuevo_codigo = str(random.randint(100000, 999999))
-    verif.codigo = nuevo_codigo
+    ok_cfg, faltantes = validar_configuracion_smtp()
+    if not ok_cfg:
+        return api_response(
+            False,
+            f"Configuración SMTP incompleta. Faltan: {', '.join(faltantes)}.",
+            error="SMTP_NOT_CONFIGURED",
+            data={"correo_enviado_real": False, "faltantes": faltantes},
+        )
+
+    ahora = datetime.utcnow()
+    if verif.ultimo_envio:
+        transcurrido = (ahora - verif.ultimo_envio).total_seconds()
+        if transcurrido < OTP_COOLDOWN_SEG:
+            espera = int(OTP_COOLDOWN_SEG - transcurrido) + 1
+            return api_response(
+                False,
+                f"Espera {espera} segundos antes de reenviar el código.",
+                error="Cooldown active",
+            )
+
+    ventana_inicio = ahora - timedelta(minutes=OTP_EXPIRACION_MIN)
+    if verif.creado_en and verif.creado_en >= ventana_inicio and (verif.solicitudes_count or 0) >= OTP_MAX_SOLICITUDES:
+        return api_response(
+            False,
+            "Has superado el límite de reenvíos. Intenta nuevamente en unos minutos.",
+            error="Rate limit exceeded",
+        )
+
+    nuevo_codigo = f"{secrets.randbelow(900000) + 100000}"
+    datos = json.loads(verif.datos_temporales)
+    verif.codigo = hash_codigo_verificacion(correo_norm, nuevo_codigo)
     verif.intentos = 0
-    verif.creado_en = datetime.utcnow()
+    verif.solicitudes_count = (verif.solicitudes_count or 0) + 1
+    verif.expira_en = ahora + timedelta(minutes=OTP_EXPIRACION_MIN)
+    verif.ultimo_envio = ahora
     db.commit()
 
-    try:
-        enviar_email(
-            body.correo,
-            "⚽ Reenvío de Código - FutbolZone",
-            f"<p>Tu nuevo código de verificación es: <b>{nuevo_codigo}</b></p>"
+    enviado, detalle = enviar_email_detallado(
+        correo_norm,
+        "⚽ Nuevo Código de Verificación - FutbolZone",
+        generar_html_codigo_verificacion(datos.get("nombre", "Jugador"), nuevo_codigo),
+        f"Tu nuevo código de verificación FutbolZone es: {nuevo_codigo} (válido {OTP_EXPIRACION_MIN} min).",
+    )
+    if not enviado:
+        return api_response(
+            False,
+            f"No se pudo enviar el código a {correo_norm}: {detalle}",
+            error="SMTP_SEND_FAILED",
+            data={"correo_enviado_real": False},
         )
-    except Exception as e:
-        print(f"[Email Error] {e}")
 
-    return api_response(True, "Nuevo código enviado a tu correo.")
+    return api_response(
+        True,
+        f"Nuevo código enviado a {correo_norm}. Revisa tu bandeja de entrada o spam.",
+        data={"correo_enviado_real": True, "expira_minutos": OTP_EXPIRACION_MIN},
+    )
 
-# ── 2. NOTIFICACIONES PERSISTENTES ─────────────────────────
+# ── 2. NOTIFICACIONES PERSISTENTES (CON JWT Y AISLAMIENTO) ─
 @router.get("/notificaciones")
 def obtener_notificaciones(
-    es_admin: bool = False,
-    usuario_id: Optional[int] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    usuario_actual: dict = Depends(get_usuario_actual),
 ):
-    query = db.query(NotificacionModel)
-    if es_admin:
-        query = query.filter(NotificacionModel.es_admin == True)
-    elif usuario_id:
-        query = query.filter(NotificacionModel.usuario_id == usuario_id)
-    else:
-        return api_response(True, "Notificaciones", data=[])
-
-    notificaciones = query.order_by(NotificacionModel.creado_en.desc()).limit(30).all()
+    uid = int(usuario_actual.get("sub", 0))
+    notificaciones = (
+        db.query(NotificacionModel)
+        .filter(NotificacionModel.usuario_id == uid)
+        .order_by(NotificacionModel.creado_en.desc())
+        .limit(50)
+        .all()
+    )
     data = [
         {
             "id": n.id,
@@ -225,29 +352,47 @@ def obtener_notificaciones(
     return api_response(True, "Notificaciones obtenidas", data=data)
 
 @router.patch("/notificaciones/{id}/leer")
-def marcar_notificacion_leida(id: int, db: Session = Depends(get_db)):
+def marcar_notificacion_leida(
+    id: int,
+    db: Session = Depends(get_db),
+    usuario_actual: dict = Depends(get_usuario_actual),
+):
+    uid = int(usuario_actual.get("sub", 0))
     n = db.query(NotificacionModel).filter(NotificacionModel.id == id).first()
-    if n:
-        n.leida = True
-        db.commit()
+    if not n:
+        raise HTTPException(status_code=404, detail="Notificación no encontrada")
+    if n.usuario_id != uid:
+        raise HTTPException(status_code=403, detail="No tienes permiso sobre esta notificación")
+    n.leida = True
+    db.commit()
     return api_response(True, "Notificación marcada como leída")
 
 @router.post("/notificaciones/marcar-todas")
-def marcar_todas_leidas(es_admin: bool = False, usuario_id: Optional[int] = None, db: Session = Depends(get_db)):
-    query = db.query(NotificacionModel)
-    if es_admin:
-        query = query.filter(NotificacionModel.es_admin == True)
-    elif usuario_id:
-        query = query.filter(NotificacionModel.usuario_id == usuario_id)
-    query.update({NotificacionModel.leida: True}, synchronize_session=False)
+def marcar_todas_leidas(
+    db: Session = Depends(get_db),
+    usuario_actual: dict = Depends(get_usuario_actual),
+):
+    uid = int(usuario_actual.get("sub", 0))
+    db.query(NotificacionModel).filter(
+        NotificacionModel.usuario_id == uid,
+        NotificacionModel.leida == False
+    ).update({NotificacionModel.leida: True}, synchronize_session=False)
     db.commit()
     return api_response(True, "Todas las notificaciones marcadas como leídas")
 
 # ── 3. CUPONES Y DESCUENTOS ────────────────────────────────
 @router.get("/cupones/mis-cupones")
-def mis_cupones(usuario_id: int, db: Session = Depends(get_db)):
+def mis_cupones(
+    usuario_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    usuario_actual: dict = Depends(get_usuario_actual),
+):
+    uid = int(usuario_actual.get("sub", 0))
+    if usuario_id is not None and usuario_actual.get("rol") != "admin" and usuario_id != uid:
+        raise HTTPException(status_code=403, detail="No tienes permiso para ver cupones de otro usuario")
+    target_id = usuario_id if (usuario_id is not None and usuario_actual.get("rol") == "admin") else uid
     cupones = db.query(CuponModel).filter(
-        (CuponModel.usuario_id == usuario_id) | (CuponModel.usuario_id == None)
+        (CuponModel.usuario_id == target_id) | (CuponModel.usuario_id == None)
     ).all()
     data = [
         {
@@ -303,7 +448,13 @@ def validar_cupon(body: AplicarCuponSchema, usuario_id: Optional[int] = None, db
 
 # ── 4. TARJETA DE FIDELIZACIÓN (5 FIRMAS EN CANCHA 1 Y 2) ──
 @router.get("/fidelizacion/{usuario_id}")
-def obtener_estado_fidelizacion(usuario_id: int, db: Session = Depends(get_db)):
+def obtener_estado_fidelizacion(
+    usuario_id: int,
+    db: Session = Depends(get_db),
+    usuario_actual: dict = Depends(get_usuario_actual),
+):
+    if usuario_actual.get("rol") != "admin" and int(usuario_actual.get("sub", 0)) != usuario_id:
+        raise HTTPException(status_code=403, detail="No tienes permiso para ver la fidelización de otro usuario")
     # Cancha Central (id=1) y Cancha Norte (id=2)
     canchas_elegibles = [1, 2]
 

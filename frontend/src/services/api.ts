@@ -24,200 +24,17 @@ export const removeAuthToken = (): void => {
 
 export const getStoredUser = (): any | null => {
   const user = localStorage.getItem("usuario");
-  return user ? JSON.parse(user) : null;
+  if (!user) return null;
+  try {
+    return JSON.parse(user);
+  } catch {
+    return null;
+  }
 };
 
 export const setStoredUser = (user: any): void => {
   localStorage.setItem("usuario", JSON.stringify(user));
 };
-
-// Fallback de datos offline para exposiciones y computadores externos sin backend activo
-const MOCK_USUARIOS = [
-  { id: 1, nombre: "Admin", apellido: "FutbolZone", email: "admin@futbolzone.com", rol: "admin", telefono: "3001234567", activo: true },
-  { id: 2, nombre: "Carlos", apellido: "Díaz", email: "cliente@futbolzone.com", rol: "cliente", telefono: "3109876543", activo: true },
-];
-
-const MOCK_CANCHAS = [
-  { id: 1, nombre: "Cancha Central", tipo: "Fútbol 5", descripcion: "Cancha principal con césped sintético premium", capacidad_jugadores: 10, precio_hora: 50000, tiene_iluminacion: true, tiene_techo: false, activa: true },
-  { id: 2, nombre: "Cancha Norte", tipo: "Fútbol 7", descripcion: "Cancha amplia con iluminación LED de foco nocturno", capacidad_jugadores: 14, precio_hora: 70000, tiene_iluminacion: true, tiene_techo: false, activa: true },
-  { id: 3, nombre: "Cancha Sur", tipo: "Fútbol 11", descripcion: "Cancha reglamentaria profesional para torneos", capacidad_jugadores: 22, precio_hora: 100000, tiene_iluminacion: true, tiene_techo: true, activa: true },
-  { id: 4, nombre: "Cancha Este", tipo: "Fútbol 5", descripcion: "Cancha sintética compacta con cubierta", capacidad_jugadores: 10, precio_hora: 45000, tiene_iluminacion: false, tiene_techo: true, activa: true },
-  { id: 5, nombre: "Cancha Oeste", tipo: "Fútbol 7", descripcion: "Cancha techada con iluminación LED y graderías", capacidad_jugadores: 14, precio_hora: 65000, tiene_iluminacion: true, tiene_techo: true, activa: true },
-];
-
-const SEED_RESERVAS: any[] = [];
-
-function getLocalReservas(): any[] {
-  try {
-    const raw = localStorage.getItem("fz_expo_reservas");
-    if (!raw) {
-      return [];
-    }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveLocalReservas(list: any[]): void {
-  try {
-    localStorage.setItem("fz_expo_reservas", JSON.stringify(list));
-  } catch {}
-}
-
-function handleOfflineExpoFallback(endpoint: string, options: RequestInit = {}): any {
-  const method = (options.method || "GET").toUpperCase();
-  const body = options.body ? JSON.parse(options.body as string) : {};
-  const storedUser = getStoredUser();
-
-  // Login
-  if (endpoint.startsWith("/usuarios/login")) {
-    const { correo, password } = body;
-    if (correo === "admin@futbolzone.com" && (password === "admin123" || password === "123456")) {
-      return { success: true, message: "Inicio exitoso (Modo Expo)", data: { access_token: "expo-admin-token", usuario: MOCK_USUARIOS[0] } };
-    }
-    if (correo === "cliente@futbolzone.com" && (password === "cliente123" || password === "123456")) {
-      return { success: true, message: "Inicio exitoso (Modo Expo)", data: { access_token: "expo-cliente-token", usuario: MOCK_USUARIOS[1] } };
-    }
-    // Permitir cualquier demo ingresado
-    if (correo && password) {
-      const rolDemo = correo.toLowerCase().includes("admin") ? "admin" : "cliente";
-      const uDemo = {
-        id: 99,
-        nombre: correo.split("@")[0] || "Usuario",
-        apellido: "FutbolZone",
-        email: correo,
-        rol: rolDemo,
-        telefono: "3000000000",
-        activo: true
-      };
-      return { success: true, message: "Inicio exitoso", data: { access_token: "expo-demo-token", usuario: uDemo } };
-    }
-    return { success: false, message: "Credenciales inválidas" };
-  }
-
-  // Canchas
-  if (endpoint.startsWith("/canchas")) {
-    return { success: true, data: MOCK_CANCHAS };
-  }
-
-  // Mis Reservas (estrictamente filtradas por usuario autenticado)
-  if (endpoint.startsWith("/reservas/mis-reservas")) {
-    if (!storedUser?.id) {
-      return { success: true, data: [] };
-    }
-    const list = getLocalReservas();
-    const mis = list.filter((r) => r.usuario_id === storedUser.id);
-    return { success: true, data: mis };
-  }
-
-  // Todas las reservas (Solo Admin)
-  if (endpoint.startsWith("/reservas") && method === "GET") {
-    if (storedUser?.rol !== "admin") {
-      return { success: false, message: "No autorizado", data: [] };
-    }
-    return { success: true, data: getLocalReservas() };
-  }
-
-  // Crear Reserva
-  if (endpoint.startsWith("/reservas") && method === "POST") {
-    const list = getLocalReservas();
-    const cMatch = MOCK_CANCHAS.find((c) => c.id === Number(body.cancha_id));
-    const nueva = {
-      id: Date.now(),
-      usuario_id: storedUser?.id || 2,
-      cancha_id: body.cancha_id,
-      cancha_nombre: cMatch?.nombre || "Cancha Central",
-      fecha: body.fecha,
-      hora_inicio: body.hora_inicio,
-      hora_fin: body.hora_fin,
-      precio_total: body.precio_total || (cMatch ? cMatch.precio_hora : 50000),
-      estado: "pendiente",
-      cliente_nombre: `${storedUser?.nombre || "Carlos"} ${storedUser?.apellido || "Díaz"}`,
-      cliente_email: storedUser?.email || "cliente@futbolzone.com",
-      cliente_telefono: storedUser?.telefono || "3109876543",
-      notas: body.notas || (body.productos ? "Productos adicionales incluidos" : "Reserva creada en línea"),
-      incluye_kit: !!body.incluye_kit,
-      incluye_arbitro: !!body.incluye_arbitro,
-      metodo_pago: "Nequi",
-      referencia_pago: `FZ-${Math.floor(10000 + Math.random() * 90000)}`,
-      creado_en: new Date().toISOString()
-    };
-    list.unshift(nueva);
-    saveLocalReservas(list);
-    return { success: true, data: nueva, message: "¡Reserva confirmada con éxito!" };
-  }
-
-  // Cancelar Reserva
-  if (endpoint.startsWith("/reservas/") && method === "DELETE") {
-    const id = Number(endpoint.split("/")[2]);
-    let list = getLocalReservas();
-    list = list.map((r) => (r.id === id ? { ...r, estado: "cancelada" } : r));
-    saveLocalReservas(list);
-    return { success: true, message: "Reserva cancelada con éxito" };
-  }
-
-  // Actualizar Reserva / Estado de Reserva (Admin / Cliente)
-  if (endpoint.startsWith("/reservas/") && (method === "PUT" || method === "PATCH")) {
-    const id = Number(endpoint.split("/")[2]);
-    let list = getLocalReservas();
-    list = list.map((r) => (r.id === id ? { ...r, ...body } : r));
-    saveLocalReservas(list);
-    return { success: true, message: "Reserva actualizada con éxito" };
-  }
-
-  // Estado reserva directo
-  if (endpoint.includes("/estado")) {
-    return { success: true, message: "Estado actualizado" };
-  }
-
-  // Usuarios / Clientes / Empleados
-  if (endpoint.startsWith("/usuarios")) {
-    return { success: true, data: MOCK_USUARIOS };
-  }
-  if (endpoint.startsWith("/empleados")) {
-    return {
-      success: true,
-      data: [
-        { id: 1, nombre: "Juan", apellido: "Pérez", cargo: "Administrador", telefono: "3001234567", email: "juan.perez@futbolzone.com" },
-        { id: 2, nombre: "María", apellido: "González", cargo: "Coordinador", telefono: "3109876543", email: "maria.gonzalez@futbolzone.com" },
-        { id: 3, nombre: "Pedro", apellido: "Ramírez", cargo: "Mantenimiento", telefono: "3205556677", email: "pedro.ramirez@futbolzone.com" },
-      ]
-    };
-  }
-
-  // Reportes
-  if (endpoint.startsWith("/reportes/resumen")) {
-    const list = getLocalReservas();
-    return {
-      success: true,
-      data: {
-        total_reservas: list.length,
-        ingresos_totales: list.reduce((acc, r) => acc + (Number(r.precio_total) || 0), 0),
-        canchas_activas: MOCK_CANCHAS.length,
-        clientes_totales: MOCK_USUARIOS.filter((u) => u.rol === "cliente").length,
-      },
-    };
-  }
-  if (endpoint.startsWith("/reportes/reservas-por-cancha")) {
-    return { success: true, data: [{ cancha: "Cancha Central", total: 2 }, { cancha: "Cancha Norte", total: 1 }, { cancha: "Cancha Sur", total: 1 }] };
-  }
-  if (endpoint.startsWith("/reportes/ingresos-mensuales")) {
-    return { success: true, data: [{ mes: "Noviembre", total: 132000 }, { mes: "Diciembre", total: 255000 }] };
-  }
-
-  // Reseñas y otros
-  // Notificaciones offline
-  if (endpoint.startsWith("/notificaciones/conteo")) {
-    return { success: true, data: { count: 0 } };
-  }
-  if (endpoint.startsWith("/notificaciones")) {
-    return { success: true, data: [] };
-  }
-
-  return { success: true, data: [], message: "OK" };
-}
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = getAuthToken();
@@ -230,40 +47,102 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers["Authorization"] = `Bearer ${token}`;
   }
 
+  let response: Response;
   try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...options,
       headers,
     });
-
-    const contentType = response.headers.get("content-type") || "";
-
-    // Si el servidor o proxy devolvió HTML (ej. 504 de Vite proxy o 404 doctype) en lugar de JSON
-    if (!contentType.includes("application/json") || response.status === 502 || response.status === 504) {
-      console.warn(`[FutbolZone] Servidor local no envió JSON en ${endpoint} (Status ${response.status}). Activando contingencia.`);
-      return handleOfflineExpoFallback(endpoint, options) as T;
-    }
-
-    const data = await response.json();
-
-    if (!response.ok || data.success === false) {
-      const errDetail = data.detail || data.message || data.error;
-      if (
-        response.status === 401 ||
-        (typeof errDetail === "string" && (errDetail.includes("Token") || errDetail.includes("token")))
-      ) {
-        removeAuthToken();
-        throw new Error("Tu sesión ha expirado o el token es inválido. Por favor inicia sesión nuevamente para renovar tu acceso.");
-      }
-      throw new Error(typeof errDetail === "string" ? errDetail : "Ocurrió un error en el servidor");
-    }
-
-    return data;
-  } catch (err: any) {
-    // Si el servidor backend no responde, o si hubo error al parsear HTML como JSON (SyntaxError / <!DOCTYPE)
-    console.warn(`[FutbolZone] Activando contingencia offline para ${endpoint}:`, err);
-    return handleOfflineExpoFallback(endpoint, options) as T;
+  } catch {
+    throw new Error("No se pudo conectar con el servidor backend. Verifica que el backend esté en ejecución.");
   }
+
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    if (response.status === 502 || response.status === 503 || response.status === 504) {
+      throw new Error("El servidor backend no está respondiendo en este momento. Intenta nuevamente.");
+    }
+    throw new Error(`Respuesta inesperada del servidor (HTTP ${response.status}).`);
+  }
+
+  const data = await response.json();
+
+  if (!response.ok || data.success === false) {
+    const errDetail = data.detail || data.message || data.error;
+    if (
+      response.status === 401 ||
+      (typeof errDetail === "string" && (errDetail.includes("Token") || errDetail.includes("token")))
+    ) {
+      removeAuthToken();
+      throw new Error("Tu sesión ha expirado o el token es inválido. Por favor inicia sesión nuevamente para renovar tu acceso.");
+    }
+    throw new Error(typeof errDetail === "string" ? errDetail : "Ocurrió un error en el servidor");
+  }
+
+  return data;
+}
+
+export interface RealtimeEventPayload {
+  type: string;
+  data?: any;
+}
+
+export function subscribeRealtimeEvents(onEvent: (event: RealtimeEventPayload) => void): () => void {
+  if (typeof window === "undefined" || typeof EventSource === "undefined") {
+    return () => {};
+  }
+  const token = getAuthToken();
+  const url = token
+    ? `${API_BASE_URL}/eventos/stream?token=${encodeURIComponent(token)}`
+    : `${API_BASE_URL}/eventos/stream`;
+
+  let source: EventSource | null = null;
+  let closed = false;
+  let reconnectTimer: number | null = null;
+
+  const connect = () => {
+    if (closed) return;
+    try {
+      source = new EventSource(url);
+      source.onmessage = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.data);
+          if (parsed && parsed.type) {
+            onEvent(parsed);
+          }
+        } catch {
+          // ignore keepalive or malformed frame
+        }
+      };
+      source.onerror = () => {
+        if (source) {
+          source.close();
+          source = null;
+        }
+        if (!closed && reconnectTimer === null) {
+          reconnectTimer = window.setTimeout(() => {
+            reconnectTimer = null;
+            connect();
+          }, 5000);
+        }
+      };
+    } catch {
+      // SSE unsupported or blocked
+    }
+  };
+
+  connect();
+
+  return () => {
+    closed = true;
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+    }
+    if (source) {
+      source.close();
+      source = null;
+    }
+  };
 }
 
 export const api = {
@@ -281,7 +160,8 @@ export const api = {
     }),
 
   obtenerUsuarios: () => request<any>("/usuarios/"),
-  obtenerClientes: () => request<any>("/usuarios/clientes"),
+  obtenerClientes: (q?: string) =>
+    request<any>(q && q.trim() ? `/usuarios/clientes?q=${encodeURIComponent(q.trim())}` : "/usuarios/clientes"),
   actualizarPerfil: (id: number, datos: { nombre?: string; apellido?: string; telefono?: string }) =>
     request<any>(`/usuarios/${id}`, {
       method: "PUT",
@@ -334,15 +214,16 @@ export const api = {
   obtenerMisReservas: () => request<any>("/reservas/mis-reservas"),
   obtenerReservas: () => request<any>("/reservas/"),
   obtenerTodasReservas: () => request<any>("/reservas/"),
+  obtenerReservaPorId: (id: number) => request<any>(`/reservas/${id}`),
   actualizarReserva: (id: number, datos: any) =>
     request<any>(`/reservas/${id}`, {
       method: "PUT",
       body: JSON.stringify(datos),
     }),
-  actualizarEstadoReserva: (id: number, estado: string) =>
+  actualizarEstadoReserva: (id: number, estado: string, motivo_rechazo?: string) =>
     request<any>(`/reservas/${id}`, {
       method: "PUT",
-      body: JSON.stringify({ estado }),
+      body: JSON.stringify(motivo_rechazo ? { estado, motivo_rechazo } : { estado }),
     }),
   cancelarReserva: (id: number) => request<any>(`/reservas/${id}`, { method: "DELETE" }),
 
@@ -398,6 +279,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(datos),
     }),
+
   // Calificaciones entre Jugadores (Peer-to-Peer)
   calificarJugador: (datos: { jugador_id: number; estrellas: number; comentario?: string }) =>
     request<any>("/calificaciones/jugador", {
@@ -435,10 +317,14 @@ export const api = {
     request<any>("/usuarios/comunidad/deportistas"),
 
   // Estado de Reserva (Admin)
-  cambiarEstadoReservaDirecto: (id: number, estado: string) =>
-    request<any>(`/reservas/${id}/estado?estado=${estado}`, {
+  cambiarEstadoReservaDirecto: (id: number, estado: string, motivoRechazo?: string) => {
+    const qs = motivoRechazo
+      ? `estado=${encodeURIComponent(estado)}&motivo_rechazo=${encodeURIComponent(motivoRechazo)}`
+      : `estado=${encodeURIComponent(estado)}`;
+    return request<any>(`/reservas/${id}/estado?${qs}`, {
       method: "PATCH",
-    }),
+    });
+  },
 
   // Fidelización, Cupones y Verificación
   iniciarRegistro: (datos: { nombre: string; apellido: string; correo: string; password: string; telefono?: string }) =>
@@ -487,4 +373,26 @@ export const api = {
 
   marcarTodasLeidas: () =>
     request<any>("/notificaciones/leer-todas", { method: "PATCH" }),
+
+  // ── COMUNICADOS EN VIVO (BD real) ──────────────────────────────────────
+  obtenerComunicadosPublicos: () =>
+    request<any>("/comunicados/"),
+
+  obtenerComunicadosAdmin: () =>
+    request<any>("/comunicados/admin"),
+
+  obtenerComunicadoPorId: (id: number) =>
+    request<any>(`/comunicados/${id}`),
+
+  publicarComunicado: (datos: { titulo: string; contenido: string; activo?: boolean }) =>
+    request<any>("/comunicados/", {
+      method: "POST",
+      body: JSON.stringify(datos),
+    }),
+
+  cambiarEstadoComunicado: (id: number, activo: boolean) =>
+    request<any>(`/comunicados/${id}/estado`, {
+      method: "PATCH",
+      body: JSON.stringify({ activo }),
+    }),
 };

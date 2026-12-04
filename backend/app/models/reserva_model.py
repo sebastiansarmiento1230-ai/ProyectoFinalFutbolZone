@@ -26,6 +26,7 @@ class ReservaModel(Base):
     precio_total   = Column(Float, nullable=False)
     estado         = Column(Enum(EstadoReserva), default=EstadoReserva.pendiente)
     notas          = Column(Text)
+    motivo_rechazo = Column(Text, nullable=True)
     creado_en      = Column(DateTime, server_default=func.now())
     actualizado_en = Column(DateTime, onupdate=func.now())
 

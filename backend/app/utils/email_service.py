@@ -4,7 +4,9 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from dotenv import load_dotenv
 
-load_dotenv()
+_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_ENV_PATH = os.path.join(_BACKEND_DIR, ".env")
+load_dotenv(_ENV_PATH, override=False)
 
 # ================================================
 # CONFIGURACIÓN SMTP (.env)
@@ -14,10 +16,55 @@ SMTP_PORT      = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USER      = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD  = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "FutbolZone Oficial")
-SMTP_FROM      = os.getenv("SMTP_FROM", SMTP_USER or "no-reply@futbolzone.com")
+EMAIL_FROM     = os.getenv("EMAIL_FROM") or os.getenv("SMTP_FROM") or SMTP_USER or ""
+SMTP_FROM      = EMAIL_FROM or "no-reply@futbolzone.com"
 SMTP_TLS       = os.getenv("SMTP_TLS", "true").lower() in ("true", "1", "yes")
 SMTP_SSL       = os.getenv("SMTP_SSL", "false").lower() in ("true", "1", "yes")
 FRONTEND_URL   = os.getenv("FRONTEND_URL", "http://localhost:5173")
+
+
+def _get_smtp_config() -> dict:
+    """Lee dinámicamente la configuración SMTP desde las variables de entorno."""
+    load_dotenv(_ENV_PATH, override=False)
+    host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
+    port_raw = os.getenv("SMTP_PORT", "587").strip()
+    try:
+        port = int(port_raw)
+    except ValueError:
+        port = 587
+    user = os.getenv("SMTP_USER", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "").strip()
+    from_name = os.getenv("SMTP_FROM_NAME", "FutbolZone Oficial").strip()
+    email_from = (os.getenv("EMAIL_FROM") or os.getenv("SMTP_FROM") or user).strip()
+    use_tls = os.getenv("SMTP_TLS", "true").lower() in ("true", "1", "yes")
+    use_ssl = os.getenv("SMTP_SSL", "false").lower() in ("true", "1", "yes")
+    return {
+        "host": host,
+        "port": port,
+        "user": user,
+        "password": password,
+        "from_name": from_name,
+        "email_from": email_from,
+        "use_tls": use_tls,
+        "use_ssl": use_ssl,
+    }
+
+
+def validar_configuracion_smtp() -> tuple[bool, list[str]]:
+    """Verifica qué variables SMTP obligatorias están presentes."""
+    cfg = _get_smtp_config()
+    faltantes = []
+    if not cfg["host"]:
+        faltantes.append("SMTP_HOST")
+    if not cfg["port"]:
+        faltantes.append("SMTP_PORT")
+    if not cfg["user"]:
+        faltantes.append("SMTP_USER")
+    if not cfg["password"]:
+        faltantes.append("SMTP_PASSWORD")
+    if not cfg["email_from"]:
+        faltantes.append("EMAIL_FROM")
+    return (len(faltantes) == 0, faltantes)
 
 
 def _generar_plantilla_html_bienvenida(nombre: str, to_email: str) -> str:
@@ -402,84 +449,120 @@ def _generar_plantilla_html_pin_reset(nombre: str, pin: str) -> str:
 </html>"""
 
 
+def send_password_reset_pin_email_detallado(to_email: str, nombre: str, pin: str) -> tuple[bool, str]:
+    """Envía el correo real vía SMTP y retorna (enviado, detalle)."""
+    ok_cfg, faltantes = validar_configuracion_smtp()
+    if not ok_cfg:
+        msg_err = f"Configuración SMTP incompleta. Faltan: {', '.join(faltantes)}"
+        print(f"[EMAIL SERVICE WARNING] {msg_err}")
+        return False, msg_err
+
+    texto_plano = (
+        f"¡Hola {nombre}!\n\n"
+        f"Somos FutbolZone. Este es tu código PIN de seguridad para restablecer tu contraseña:\n\n"
+        f">>> {pin} <<<\n\n"
+        f"Este código es válido por 15 minutos y es de un solo uso.\n\n"
+        f"FutbolZone SENA ADSO III"
+    )
+    return enviar_email_detallado(
+        to_email=to_email,
+        subject=f"🔐 [FutbolZone] Tu código de seguridad es: {pin}",
+        html_body=_generar_plantilla_html_pin_reset(nombre, pin),
+        text_body=texto_plano,
+    )
+
+
 def send_password_reset_pin_email(to_email: str, nombre: str, pin: str) -> bool:
     """Envía el correo real vía SMTP."""
-    smtp_user_active = os.getenv("SMTP_USER", "")
-    smtp_pass_active = os.getenv("SMTP_PASSWORD", "")
-
-    if not smtp_user_active or not smtp_pass_active:
-        print(f"\n=======================================================")
-        print(f"📧 [AVISO SMTP] Correo generado para '{to_email}' ({nombre}):")
-        print(f"   Mensaje: 'Somos FutbolZone, este es tu PIN: >>> {pin} <<<'")
-        print(f"   Para que llegue a tu bandeja de Gmail real, configura")
-        print(f"   SMTP_USER y SMTP_PASSWORD en el archivo 'backend/.env'.")
-        print(f"=======================================================\n")
-        return False
-
-    try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"🔐 [FutbolZone] Tu código de seguridad es: {pin}"
-        msg["From"]    = f"{SMTP_FROM_NAME} <{smtp_user_active}>"
-        msg["To"]      = to_email
-
-        texto_plano = (
-            f"¡Hola {nombre}!\n\n"
-            f"Somos FutbolZone. Este es tu código PIN de seguridad para restablecer tu contraseña:\n\n"
-            f">>> {pin} <<<\n\n"
-            f"Este código es válido por 15 minutos.\n\n"
-            f"FutbolZone SENA ADSO III"
-        )
-        msg.attach(MIMEText(texto_plano, "plain", "utf-8"))
-        msg.attach(MIMEText(_generar_plantilla_html_pin_reset(nombre, pin), "html", "utf-8"))
-
-        if SMTP_SSL or SMTP_PORT == 465:
-            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=12) as server:
-                server.login(smtp_user_active, smtp_pass_active)
-                server.sendmail(smtp_user_active, [to_email], msg.as_string())
-        else:
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=12) as server:
-                if SMTP_TLS:
-                    server.starttls()
-                server.login(smtp_user_active, smtp_pass_active)
-                server.sendmail(smtp_user_active, [to_email], msg.as_string())
-
-        print(f"[EMAIL SERVICE SUCCESS] ¡Correo con PIN enviado exitosamente a la bandeja de '{to_email}'!")
-        return True
-    except Exception as e:
-        print(f"[EMAIL SERVICE ERROR] No se pudo enviar el correo real a '{to_email}': {e}")
-        return False
+    enviado, _ = send_password_reset_pin_email_detallado(to_email, nombre, pin)
+    return enviado
 
 
-def enviar_email(to_email: str, subject: str, html_body: str) -> bool:
-    """Envía un correo HTML genérico vía SMTP (usado por verificación de registro y avisos)."""
-    smtp_user_active = os.getenv("SMTP_USER", "")
-    smtp_pass_active = os.getenv("SMTP_PASSWORD", "")
+def generar_html_codigo_verificacion(nombre: str, codigo: str) -> str:
+    """Genera una plantilla HTML clara y segura para el código de verificación de 6 dígitos."""
+    return f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Código de Verificación - FutbolZone</title>
+</head>
+<body style="margin:0;padding:0;background-color:#06150e;font-family:'Segoe UI',Roboto,Arial,sans-serif;color:#f1f5f9;">
+  <div style="max-width:540px;margin:30px auto;background-color:#0c2b1e;border:1px solid rgba(16,185,129,0.3);border-radius:18px;overflow:hidden;">
+    <div style="background:linear-gradient(135deg,#059669 0%,#10b981 100%);padding:28px 20px;text-align:center;">
+      <h1 style="margin:0;color:#ffffff;font-size:26px;">⚽ FutbolZone</h1>
+      <p style="margin:6px 0 0;color:#d1fae5;font-size:13px;">Verificación de Identidad</p>
+    </div>
+    <div style="padding:32px 26px;text-align:center;">
+      <h2 style="margin-top:0;color:#ffffff;">¡Hola, {nombre}!</h2>
+      <p style="color:#cbd5e1;font-size:15px;line-height:1.6;">
+        Para verificar tu correo electrónico y activar tu cuenta en <strong>FutbolZone</strong>, ingresa el siguiente código de 6 dígitos:
+      </p>
+      <div style="background:#021a11;border:2px dashed #10b981;border-radius:14px;padding:18px 24px;margin:22px auto;display:inline-block;">
+        <span style="font-family:'Courier New',monospace;font-size:36px;font-weight:900;letter-spacing:10px;color:#34d399;">{codigo}</span>
+      </div>
+      <p style="color:#fbbf24;font-size:13px;font-weight:600;">⏳ Este código expira en 15 minutos y es de un solo uso.</p>
+      <p style="color:#94a3b8;font-size:12px;margin-top:20px;">
+        Si no solicitaste este código, puedes ignorar este mensaje de forma segura.
+      </p>
+    </div>
+    <div style="background:#040f0a;border-top:1px solid rgba(255,255,255,0.08);padding:18px;text-align:center;font-size:11.5px;color:#64748b;">
+      © 2026 FutbolZone · Complejo Deportivo
+    </div>
+  </div>
+</body>
+</html>"""
 
-    if not smtp_user_active or not smtp_pass_active:
-        print(f"[EMAIL SERVICE SIMULATED] Para: '{to_email}' | Asunto: '{subject}'")
-        return False
 
+def enviar_email_detallado(
+    to_email: str,
+    subject: str,
+    html_body: str,
+    text_body: str | None = None,
+) -> tuple[bool, str]:
+    """Envía un correo vía SMTP y confirma entrega real retornando (éxito, detalle)."""
+    ok_cfg, faltantes = validar_configuracion_smtp()
+    if not ok_cfg:
+        msg_err = f"Faltan variables de entorno SMTP: {', '.join(faltantes)}"
+        print(f"[EMAIL SERVICE WARNING] {msg_err}")
+        return False, msg_err
+
+    cfg = _get_smtp_config()
     try:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
-        msg["From"]    = f"{SMTP_FROM_NAME} <{smtp_user_active}>"
-        msg["To"]      = to_email
+        msg["From"] = f"{cfg['from_name']} <{cfg['email_from']}>"
+        msg["To"] = to_email
+        if text_body:
+            msg.attach(MIMEText(text_body, "plain", "utf-8"))
         msg.attach(MIMEText(html_body, "html", "utf-8"))
 
-        if SMTP_SSL or SMTP_PORT == 465:
-            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=12) as server:
-                server.login(smtp_user_active, smtp_pass_active)
-                server.sendmail(smtp_user_active, [to_email], msg.as_string())
+        if cfg["use_ssl"] or cfg["port"] == 465:
+            with smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=15) as server:
+                server.login(cfg["user"], cfg["password"])
+                refused = server.sendmail(cfg["email_from"], [to_email], msg.as_string())
         else:
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=12) as server:
-                if SMTP_TLS:
+            with smtplib.SMTP(cfg["host"], cfg["port"], timeout=15) as server:
+                if cfg["use_tls"]:
                     server.starttls()
-                server.login(smtp_user_active, smtp_pass_active)
-                server.sendmail(smtp_user_active, [to_email], msg.as_string())
+                server.login(cfg["user"], cfg["password"])
+                refused = server.sendmail(cfg["email_from"], [to_email], msg.as_string())
 
-        print(f"[EMAIL SERVICE SUCCESS] Correo enviado exitosamente a '{to_email}'.")
-        return True
+        if refused:
+            return False, f"El servidor SMTP rechazó el destinatario: {refused}"
+
+        print(f"[EMAIL SERVICE SUCCESS] Correo confirmado por SMTP para '{to_email}'.")
+        return True, "OK"
+    except smtplib.SMTPAuthenticationError as e:
+        print(f"[EMAIL SERVICE AUTH ERROR] {e}")
+        return False, "Error de autenticación SMTP con Gmail. Verifica SMTP_USER y la contraseña de aplicación en SMTP_PASSWORD."
     except Exception as e:
         print(f"[EMAIL SERVICE ERROR] No se pudo enviar correo a '{to_email}': {e}")
-        return False
+        return False, f"Error al conectar con el servidor SMTP ({cfg['host']}:{cfg['port']}): {e}"
+
+
+def enviar_email(to_email: str, subject: str, html_body: str) -> bool:
+    """Envía un correo HTML genérico vía SMTP (retorna True solo si SMTP confirmó el envío)."""
+    enviado, _ = enviar_email_detallado(to_email, subject, html_body)
+    return enviado
 

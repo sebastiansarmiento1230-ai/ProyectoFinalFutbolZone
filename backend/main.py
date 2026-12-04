@@ -17,8 +17,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+# ================================================
+# APP (instancia top-level para Vercel / ASGI)
+# ================================================
+app = FastAPI(
+    title="⚽ FutbolZone API",
+    description="Backend para gestión de canchas sintéticas — FutbolZone",
+    version="1.0.0"
+)
+
 from app.config.database import engine, Base, run_migrations, check_db_connection
-import app.models  # Registra todos los modelos
+from app import models as _models  # noqa: F401 - Registra todos los modelos
 
 from app.routes.usuario_routes  import router as usuario_router
 from app.routes.cancha_routes   import router as cancha_router
@@ -34,6 +43,8 @@ from app.routes.calificacion_routes import router as calificacion_router
 from app.routes.fidelizacion_routes import router as fidelizacion_router
 from app.routes.chatbot_routes import router as chatbot_router
 from app.routes.notificacion_routes import router as notificacion_router
+from app.routes.comunicado_routes import router as comunicado_router
+from app.routes.evento_routes import router as evento_router
 
 from app.middleware.error_handler import (
     http_exception_handler,
@@ -107,16 +118,6 @@ def _seed_db():
 
 _seed_db()
 
-
-# ================================================
-# APP
-# ================================================
-app = FastAPI(
-    title="⚽ FutbolZone API",
-    description="Backend para gestión de canchas sintéticas — FutbolZone",
-    version="1.0.0"
-)
-
 # ================================================
 # CORS — permite que el frontend HTML pueda consumir la API
 # ================================================
@@ -152,6 +153,8 @@ app.include_router(calificacion_router)
 app.include_router(fidelizacion_router)
 app.include_router(chatbot_router)
 app.include_router(notificacion_router)
+app.include_router(comunicado_router)
+app.include_router(evento_router)
 
 
 @app.get("/", tags=["Root"])

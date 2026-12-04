@@ -12,3 +12,4 @@ from app.models.notificacion_model import NotificacionModel
 from app.models.cupon_model import CuponModel
 from app.models.verificacion_model import VerificacionRegistroModel
 from app.models.fidelizacion_model import PuntosMovimientoModel, FirmaFidelizacionModel
+from app.models.comunicado_model import ComunicadoModel
