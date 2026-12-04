@@ -440,7 +440,6 @@ export const api = {
       method: "PATCH",
     }),
 
-<<<<<<< HEAD
   // Fidelización, Cupones y Verificación
   iniciarRegistro: (datos: { nombre: string; apellido: string; correo: string; password: string; telefono?: string }) =>
     request<any>("/fidelizacion/registro/iniciar", {
@@ -460,17 +459,6 @@ export const api = {
       body: JSON.stringify({ correo }),
     }),
 
-  obtenerNotificaciones: (es_admin: boolean = false, usuario_id?: number) =>
-    request<any>(`/fidelizacion/notificaciones?es_admin=${es_admin}${usuario_id ? `&usuario_id=${usuario_id}` : ""}`),
-
-  marcarNotificacionLeida: (id: number) =>
-    request<any>(`/fidelizacion/notificaciones/${id}/leer`, { method: "PATCH" }),
-
-  marcarTodasNotificacionesLeidas: (es_admin: boolean = false, usuario_id?: number) =>
-    request<any>(`/fidelizacion/notificaciones/marcar-todas?es_admin=${es_admin}${usuario_id ? `&usuario_id=${usuario_id}` : ""}`, {
-      method: "POST",
-    }),
-
   obtenerMisCupones: (usuario_id: number) =>
     request<any>(`/fidelizacion/cupones/mis-cupones?usuario_id=${usuario_id}`),
 
@@ -486,7 +474,7 @@ export const api = {
 
   obtenerFidelizacion: (usuario_id: number) =>
     request<any>(`/fidelizacion/fidelizacion/${usuario_id}`),
-=======
+
   // ── NOTIFICACIONES (BD real) ───────────────────────────────────────────
   obtenerNotificaciones: (soloNoLeidas: boolean = false) =>
     request<any>(`/notificaciones/?solo_no_leidas=${soloNoLeidas}`),
@@ -499,5 +487,4 @@ export const api = {
 
   marcarTodasLeidas: () =>
     request<any>("/notificaciones/leer-todas", { method: "PATCH" }),
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
 };

@@ -21,6 +21,8 @@ def crear_notificacion(db: Session, usuario_id: int, titulo: str, mensaje: str,
         titulo=titulo,
         mensaje=mensaje,
         tipo=tipo,
+        es_admin=False,
+        accion_vista="client_dashboard",
         reserva_id=reserva_id
     )
     db.add(notif)
@@ -42,6 +44,8 @@ def crear_notificacion_admins(db: Session, titulo: str, mensaje: str,
             titulo=titulo,
             mensaje=mensaje,
             tipo=tipo,
+            es_admin=True,
+            accion_vista="admin_dashboard",
             reserva_id=reserva_id
         )
         db.add(notif)

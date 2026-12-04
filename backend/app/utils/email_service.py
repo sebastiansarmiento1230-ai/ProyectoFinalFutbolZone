@@ -449,3 +449,37 @@ def send_password_reset_pin_email(to_email: str, nombre: str, pin: str) -> bool:
         print(f"[EMAIL SERVICE ERROR] No se pudo enviar el correo real a '{to_email}': {e}")
         return False
 
+
+def enviar_email(to_email: str, subject: str, html_body: str) -> bool:
+    """Envía un correo HTML genérico vía SMTP (usado por verificación de registro y avisos)."""
+    smtp_user_active = os.getenv("SMTP_USER", "")
+    smtp_pass_active = os.getenv("SMTP_PASSWORD", "")
+
+    if not smtp_user_active or not smtp_pass_active:
+        print(f"[EMAIL SERVICE SIMULATED] Para: '{to_email}' | Asunto: '{subject}'")
+        return False
+
+    try:
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = subject
+        msg["From"]    = f"{SMTP_FROM_NAME} <{smtp_user_active}>"
+        msg["To"]      = to_email
+        msg.attach(MIMEText(html_body, "html", "utf-8"))
+
+        if SMTP_SSL or SMTP_PORT == 465:
+            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=12) as server:
+                server.login(smtp_user_active, smtp_pass_active)
+                server.sendmail(smtp_user_active, [to_email], msg.as_string())
+        else:
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=12) as server:
+                if SMTP_TLS:
+                    server.starttls()
+                server.login(smtp_user_active, smtp_pass_active)
+                server.sendmail(smtp_user_active, [to_email], msg.as_string())
+
+        print(f"[EMAIL SERVICE SUCCESS] Correo enviado exitosamente a '{to_email}'.")
+        return True
+    except Exception as e:
+        print(f"[EMAIL SERVICE ERROR] No se pudo enviar correo a '{to_email}': {e}")
+        return False
+

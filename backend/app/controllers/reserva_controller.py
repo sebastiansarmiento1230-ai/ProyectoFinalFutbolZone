@@ -111,44 +111,25 @@ def create_reserva(body: ReservaSchema, usuario_id: int, db: Session):
     db.commit()
     db.refresh(nueva)
 
-<<<<<<< HEAD
-    # Crear notificación automática para el Administrador
-    try:
-        from app.models.notificacion_model import NotificacionModel
-        cliente_nombre = f"{nueva.usuario.nombre} {nueva.usuario.apellido}" if nueva.usuario else "Cliente"
-        cancha_nom = cancha.nombre
-        notif_adm = NotificacionModel(
-            usuario_id=None,
-            titulo="Nueva Reserva Recibida ⚽",
-            mensaje=f"{cliente_nombre} agendó turno en {cancha_nom} para el {nueva.fecha} ({nueva.hora_inicio.strftime('%H:%M')} a {nueva.hora_fin.strftime('%H:%M')}). Total: ${nueva.precio_total:,.0f} COP.",
-            tipo="reserva",
-            es_admin=True,
-            accion_vista="admin_dashboard"
-        )
-        db.add(notif_adm)
-        db.commit()
-    except Exception as e:
-        print(f"[Notif Error] {e}")
-
-    return api_response(True, "Reserva creada correctamente",
-                        data={"id": nueva.id, "precio_total": nueva.precio_total, "estado": nueva.estado})
-=======
     # Obtener nombre del usuario que reservó
     usuario = db.query(UsuarioModel).filter(UsuarioModel.id == usuario_id).first()
     nombre_cliente = f"{usuario.nombre} {usuario.apellido}" if usuario else "Un cliente"
 
     # Notificación para todos los admins (en BD)
-    crear_notificacion_admins(
-        db=db,
-        titulo="🆕 Nueva solicitud de reserva",
-        mensaje=(
-            f"{nombre_cliente} ha solicitado reservar {cancha.nombre} "
-            f"para el {body.fecha} de {str(body.hora_inicio)[:5]} a {str(body.hora_fin)[:5]}. "
-            f"Total: ${precio:,.0f} COP. Estado: PENDIENTE DE APROBACIÓN."
-        ),
-        tipo="reserva",
-        reserva_id=nueva.id,
-    )
+    try:
+        crear_notificacion_admins(
+            db=db,
+            titulo="🆕 Nueva solicitud de reserva",
+            mensaje=(
+                f"{nombre_cliente} ha solicitado reservar {cancha.nombre} "
+                f"para el {body.fecha} de {str(body.hora_inicio)[:5]} a {str(body.hora_fin)[:5]}. "
+                f"Total: ${precio:,.0f} COP. Estado: PENDIENTE DE APROBACIÓN."
+            ),
+            tipo="reserva",
+            reserva_id=nueva.id,
+        )
+    except Exception as e:
+        print(f"[Notif Error] {e}")
 
     return api_response(
         True,
@@ -156,10 +137,9 @@ def create_reserva(body: ReservaSchema, usuario_id: int, db: Session):
         data={
             "id": nueva.id,
             "precio_total": nueva.precio_total,
-            "estado": nueva.estado.value,
+            "estado": nueva.estado.value if hasattr(nueva.estado, "value") else str(nueva.estado),
         }
     )
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
 
 
 def update_reserva(id: int, body: ReservaUpdateSchema, db: Session):
@@ -167,9 +147,7 @@ def update_reserva(id: int, body: ReservaUpdateSchema, db: Session):
     if not reserva:
         return api_response(False, "Reserva no encontrada", error="Not found")
 
-<<<<<<< HEAD
     estado_anterior = reserva.estado
-=======
     nuevo_estado = body.estado if body.estado else None
 
     if nuevo_estado == "confirmada":
@@ -187,8 +165,6 @@ def update_reserva(id: int, body: ReservaUpdateSchema, db: Session):
                 "Ya existe otra reserva CONFIRMADA para esa cancha y horario",
                 error="Conflict"
             )
-
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
     for campo, valor in body.model_dump(exclude_unset=True).items():
         if campo == "estado" and valor:
             # Mapear string a enum
@@ -202,82 +178,15 @@ def update_reserva(id: int, body: ReservaUpdateSchema, db: Session):
     db.commit()
     db.refresh(reserva)
 
-<<<<<<< HEAD
-    # Si el estado cambió a confirmada o completada, disparar notificaciones y fidelización
+    # Disparar notificaciones y fidelización al cambiar estado
     try:
-        from app.models.notificacion_model import NotificacionModel
         from app.models.fidelizacion_model import PuntosMovimientoModel, FirmaFidelizacionModel
 
-        cancha_nom = reserva.cancha.nombre if reserva.cancha else "Cancha"
-        nuevo_est = reserva.estado.value if hasattr(reserva.estado, "value") else str(reserva.estado)
-
-        if nuevo_est == "confirmada" and estado_anterior != EstadoReserva.confirmada:
-            notif_cli = NotificacionModel(
-                usuario_id=reserva.usuario_id,
-                titulo="¡Tu Reserva fue Aprobada! ✅",
-                mensaje=f"Tu turno en {cancha_nom} para el {reserva.fecha} ha sido confirmado por la administración. ¡Te esperamos!",
-                tipo="reserva",
-                es_admin=False,
-                accion_vista="client_dashboard"
-            )
-            db.add(notif_cli)
-
-        elif nuevo_est == "completada" and estado_anterior != EstadoReserva.completada:
-            # 1. Asignar Puntos: 50 base + 1 por cada $1.000
-            puntos_ganados = int(50 + (reserva.precio_total / 1000.0))
-            mov_puntos = PuntosMovimientoModel(
-                usuario_id=reserva.usuario_id,
-                puntos=puntos_ganados,
-                motivo=f"Partido completado en {cancha_nom} (Reserva #{reserva.id})",
-                reserva_id=reserva.id
-            )
-            db.add(mov_puntos)
-
-            # 2. Si la cancha es Cancha Central (1) o Cancha Norte (2), registrar firma de fidelización
-            if reserva.cancha_id in [1, 2]:
-                existe_firma = db.query(FirmaFidelizacionModel).filter(FirmaFidelizacionModel.reserva_id == reserva.id).first()
-                if not existe_firma:
-                    firma = FirmaFidelizacionModel(
-                        usuario_id=reserva.usuario_id,
-                        reserva_id=reserva.id,
-                        cancha_id=reserva.cancha_id
-                    )
-                    db.add(firma)
-
-            # 3. Notificar al cliente
-            notif_cli = NotificacionModel(
-                usuario_id=reserva.usuario_id,
-                titulo="¡Partido Completado! 🎉",
-                mensaje=f"Gracias por jugar en FutbolZone. Has acumulado +{puntos_ganados} Puntos Zone por tu partido en {cancha_nom}.",
-                tipo="reserva",
-                es_admin=False,
-                accion_vista="client_dashboard"
-            )
-            db.add(notif_cli)
-
-        elif nuevo_est == "cancelada" and estado_anterior != EstadoReserva.cancelada:
-            notif_cli = NotificacionModel(
-                usuario_id=reserva.usuario_id,
-                titulo="Reserva Cancelada ⚠️",
-                mensaje=f"La reserva #{reserva.id} en {cancha_nom} ha sido cancelada.",
-                tipo="reserva",
-                es_admin=False,
-                accion_vista="client_dashboard"
-            )
-            db.add(notif_cli)
-
-        db.commit()
-    except Exception as e:
-        print(f"[Trigger Error] {e}")
-
-    return api_response(True, "Reserva actualizada correctamente", data={"id": reserva.id})
-=======
-    # Disparar notificación al cliente según el nuevo estado
-    if nuevo_estado:
         cancha_nombre = reserva.cancha.nombre if reserva.cancha else "la cancha"
         fecha_res     = str(reserva.fecha)
+        estado_actual = reserva.estado.value if hasattr(reserva.estado, "value") else str(reserva.estado)
 
-        if nuevo_estado == "confirmada":
+        if estado_actual == "confirmada" and estado_anterior != EstadoReserva.confirmada:
             crear_notificacion(
                 db=db,
                 usuario_id=reserva.usuario_id,
@@ -291,7 +200,7 @@ def update_reserva(id: int, body: ReservaUpdateSchema, db: Session):
                 reserva_id=reserva.id,
             )
 
-        elif nuevo_estado == "rechazada":
+        elif estado_actual == "rechazada" and estado_anterior != EstadoReserva.rechazada:
             crear_notificacion(
                 db=db,
                 usuario_id=reserva.usuario_id,
@@ -305,7 +214,7 @@ def update_reserva(id: int, body: ReservaUpdateSchema, db: Session):
                 reserva_id=reserva.id,
             )
 
-        elif nuevo_estado == "cancelada":
+        elif estado_actual == "cancelada" and estado_anterior != EstadoReserva.cancelada:
             crear_notificacion(
                 db=db,
                 usuario_id=reserva.usuario_id,
@@ -318,21 +227,55 @@ def update_reserva(id: int, body: ReservaUpdateSchema, db: Session):
                 reserva_id=reserva.id,
             )
 
-        elif nuevo_estado == "completada":
+        elif estado_actual == "completada" and estado_anterior != EstadoReserva.completada:
+            # 1. Asignar Puntos: 50 base + 1 por cada $1.000
+            puntos_ganados = int(50 + (reserva.precio_total / 1000.0))
+            mov_puntos = PuntosMovimientoModel(
+                usuario_id=reserva.usuario_id,
+                puntos=puntos_ganados,
+                motivo=f"Partido completado en {cancha_nombre} (Reserva #{reserva.id})",
+                reserva_id=reserva.id
+            )
+            db.add(mov_puntos)
+
+            # 2. Si la cancha es Cancha Central (1) o Cancha Norte (2), registrar firma de fidelización
+            if reserva.cancha_id in [1, 2]:
+                existe_firma = db.query(FirmaFidelizacionModel).filter(
+                    FirmaFidelizacionModel.reserva_id == reserva.id
+                ).first()
+                if not existe_firma:
+                    firma = FirmaFidelizacionModel(
+                        usuario_id=reserva.usuario_id,
+                        reserva_id=reserva.id,
+                        cancha_id=reserva.cancha_id
+                    )
+                    db.add(firma)
+            db.commit()
+
+            # 3. Notificar al cliente
             crear_notificacion(
                 db=db,
                 usuario_id=reserva.usuario_id,
                 titulo="🏆 ¡Partido completado!",
                 mensaje=(
                     f"¡Gracias por jugar en FutbolZone! Tu partido en {cancha_nombre} "
-                    f"el {fecha_res} fue registrado como completado."
+                    f"el {fecha_res} fue registrado como completado. "
+                    f"Has acumulado +{puntos_ganados} Puntos Zone."
                 ),
                 tipo="reserva",
                 reserva_id=reserva.id,
             )
+    except Exception as e:
+        print(f"[Trigger Error] {e}")
 
-    return api_response(True, "Reserva actualizada correctamente", data={"id": reserva.id, "estado": reserva.estado.value})
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
+    return api_response(
+        True,
+        "Reserva actualizada correctamente",
+        data={
+            "id": reserva.id,
+            "estado": reserva.estado.value if hasattr(reserva.estado, "value") else str(reserva.estado),
+        }
+    )
 
 
 def delete_reserva(id: int, db: Session):

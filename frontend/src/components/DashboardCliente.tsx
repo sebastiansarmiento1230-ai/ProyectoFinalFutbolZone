@@ -47,17 +47,13 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
 
   useEffect(() => {
     cargarReservas();
-<<<<<<< HEAD
     try {
       const recien = localStorage.getItem("fz_reserva_recien_confirmada");
       if (recien) {
         setNotifConfirmada(JSON.parse(recien));
       }
     } catch {}
-  }, []);
-=======
   }, [usuario?.id]);
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
 
   const cargarReservas = async () => {
     setCargando(true);
@@ -390,16 +386,11 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
             {cargando && <div className="fz-sync-status">Sincronizando información...</div>}
           </div>
 
-<<<<<<< HEAD
           <div className="fz-client-top-actions" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <NotificacionesPill onNavigate={(v) => { if (v === "client_dashboard") setTabActiva("reservas"); }} />
-=======
-          <div className="fz-client-top-actions">
             <NotificacionesPill
               key={usuario?.id}
               onNavigate={() => setTabActiva("reservas")}
             />
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
             <button type="button" className="fz-btn-primary" onClick={onGoToBooking}>
               + Nueva Reserva
             </button>

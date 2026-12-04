@@ -25,12 +25,9 @@ from app.routes.reporte_routes  import router as reporte_router
 from app.routes.resena_routes   import router as resena_router
 from app.routes.password_reset_routes import router as password_reset_router
 from app.routes.calificacion_routes import router as calificacion_router
-<<<<<<< HEAD
 from app.routes.fidelizacion_routes import router as fidelizacion_router
 from app.routes.chatbot_routes import router as chatbot_router
-=======
 from app.routes.notificacion_routes import router as notificacion_router
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
 
 from app.middleware.error_handler import (
     http_exception_handler,
@@ -143,12 +140,9 @@ app.include_router(reporte_router)
 app.include_router(resena_router)
 app.include_router(password_reset_router)
 app.include_router(calificacion_router)
-<<<<<<< HEAD
 app.include_router(fidelizacion_router)
 app.include_router(chatbot_router)
-=======
 app.include_router(notificacion_router)
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
 
 
 @app.get("/", tags=["Root"])

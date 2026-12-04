@@ -14,7 +14,11 @@ backend/__pycache__/
 *$py.class
 *.sqlite
 *.sqlite3
-backend/*.db
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+backend/*.db*
 .venv/
 backend/.venv/
 venv/

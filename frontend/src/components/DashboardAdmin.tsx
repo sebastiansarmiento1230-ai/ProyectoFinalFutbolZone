@@ -215,21 +215,13 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
       const res = await api.actualizarReserva(id, { estado: nuevoEstado });
       if (res.success) {
         const reservaModificada = reservas.find((r) => r.id === id);
-<<<<<<< HEAD
-        const nomCancha = reservaModificada?.cancha_nombre || "la cancha";
-        const nomCliente = reservaModificada?.cliente || "Cliente";
-        const fechaRes = reservaModificada?.fecha || "la fecha agendada";
-        const usuarioId = reservaModificada?.usuario_id || 2;
-=======
         const nomCancha  = reservaModificada?.cancha_nombre || "la cancha";
         const nomCliente = reservaModificada?.cliente || reservaModificada?.cliente_nombre || "Cliente";
         const fechaRes   = reservaModificada?.fecha || "la fecha agendada";
         const usuarioId  = reservaModificada?.usuario_id;
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
 
         // Notificaciones localStorage (complementan las de BD)
         if (nuevoEstado === "confirmada") {
-<<<<<<< HEAD
           // Guardar flag para saludo de bienvenida en el dashboard del cliente
           localStorage.setItem("fz_reserva_recien_confirmada", JSON.stringify({
             cancha: nomCancha,
@@ -238,23 +230,6 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
             timestamp: Date.now()
           }));
 
-          const notifMsg = {
-            titulo: "¡Reserva Confirmada por la Sede! ⚽",
-            mensaje: `Tu reserva en ${nomCancha} para el ${fechaRes} ha sido ACEPTADA y CONFIRMADA por la administración. Te esperamos en la sede deportiva.`,
-            tipo: "reserva" as const,
-            accionVista: "client_dashboard" as const,
-          };
-
-          // Notificar al ID del usuario y a claves fallback del cliente
-          notificarCliente(usuarioId, notifMsg);
-          notificarCliente(2, notifMsg);
-          notificarCliente("cliente", notifMsg);
-          notificarCliente("guest", notifMsg);
-
-          notificarAdmin({
-            titulo: "Reserva Aprobada",
-            mensaje: `Se ha confirmado exitosamente la reserva #${id} (${nomCliente}) en ${nomCancha}.`,
-=======
           notificarCliente(usuarioId, {
             titulo: "✅ Reserva Confirmada por la Sede",
             mensaje: `Tu reserva en ${nomCancha} para el ${fechaRes} ha sido CONFIRMADA. Te esperamos en la sede deportiva.`,
@@ -277,7 +252,6 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
           notificarAdmin({
             titulo: "Reserva Rechazada",
             mensaje: `Se rechazó la reserva #${id} (${nomCliente}). El horario quedó disponible.`,
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
             tipo: "reserva",
             accionVista: "admin_dashboard",
           });
@@ -648,13 +622,8 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
             {cargando && <div className="fz-sync-status">Sincronizando base de datos en tiempo real...</div>}
           </div>
 
-<<<<<<< HEAD
           <div className="fz-header-actions" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <NotificacionesPill onNavigate={(v) => { if (v === "admin_dashboard") setTabActiva("reservas"); }} />
-=======
-          <div className="fz-header-actions">
             <NotificacionesPill onNavigate={() => setTabActiva("reservas")} />
->>>>>>> 1b7e5f3242b30758c5d0fe6e4c1478efbf7072d3
             {tabActiva === "canchas" && (
               <button
                 type="button"
