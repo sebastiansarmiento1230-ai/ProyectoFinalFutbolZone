@@ -1,4 +1,10 @@
+import os
 import sys
+
+_BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+if _BACKEND_DIR not in sys.path:
+    sys.path.insert(0, _BACKEND_DIR)
+
 if sys.platform == "win32":
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -38,8 +44,11 @@ from app.middleware.error_handler import (
 # ================================================
 # CREAR TABLAS Y DATOS INICIALES AUTOMÁTICAMENTE
 # ================================================
-Base.metadata.create_all(bind=engine)
-run_migrations()
+try:
+    Base.metadata.create_all(bind=engine)
+    run_migrations()
+except Exception as e:
+    print(f"[DB Startup Warning] {e}")
 
 def _seed_db():
     from app.config.database import SessionLocal

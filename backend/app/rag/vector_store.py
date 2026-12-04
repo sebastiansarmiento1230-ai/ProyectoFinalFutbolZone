@@ -32,8 +32,13 @@ class FaissVectorStore:
 
     def __init__(self, store_dir: Optional[str] = None):
         rag_dir = os.path.dirname(os.path.abspath(__file__))
-        self.store_dir = store_dir or os.path.join(rag_dir, "vectorstore")
-        os.makedirs(self.store_dir, exist_ok=True)
+        default_dir = "/tmp/fz_vectorstore" if os.getenv("VERCEL") else os.path.join(rag_dir, "vectorstore")
+        self.store_dir = store_dir or default_dir
+        try:
+            os.makedirs(self.store_dir, exist_ok=True)
+        except OSError:
+            self.store_dir = "/tmp/fz_vectorstore"
+            os.makedirs(self.store_dir, exist_ok=True)
 
         self.index_path = os.path.join(self.store_dir, "futbolzone.faiss")
         self.meta_path = os.path.join(self.store_dir, "chunks_metadata.json")
