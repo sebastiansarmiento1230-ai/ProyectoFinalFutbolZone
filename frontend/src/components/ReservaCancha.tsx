@@ -162,22 +162,54 @@ function ReservaCancha({ cancha, onGoBack, onReservationCreated, onRequireLogin 
   // Costo parqueadero
   const costoParqueadero = deseaParqueadero ? horasParqueadero * TARIFA_PARQUEADERO_HORA : 0;
 
-  // Cupones
-  const aplicarCupon = (e: React.FormEvent) => {
+  // Cupones con validación de backend
+  const aplicarCupon = async (e: React.FormEvent) => {
     e.preventDefault();
     const codigo = cuponInput.trim().toUpperCase();
-    if (codigo === "SENA20" || codigo === "SENA") {
-      setDescuentoPct(20);
-      setCuponAplicado("SENA20 (20% OFF)");
-      setMensajeCupon({ texto: "¡Cupón aplicado! 20% de descuento concedido.", tipo: "exito" });
-    } else if (codigo === "FUTBOL10" || codigo === "PROMO10") {
-      setDescuentoPct(10);
-      setCuponAplicado("FUTBOL10 (10% OFF)");
-      setMensajeCupon({ texto: "¡Cupón aplicado! 10% de descuento concedido.", tipo: "exito" });
-    } else {
+    if (!codigo) {
       setDescuentoPct(0);
       setCuponAplicado(null);
-      setMensajeCupon({ texto: "Cupón inválido. Prueba con 'SENA20' o 'FUTBOL10'.", tipo: "error" });
+      setMensajeCupon(null);
+      return;
+    }
+
+    try {
+      const res = await api.validarCupon({
+        codigo,
+        cancha_id: cancha?.id || 1,
+        monto_base: subtotal,
+        usuario_id: usuario?.id,
+      });
+
+      if (res.success && res.data) {
+        setDescuentoPct(res.data.porcentaje);
+        setCuponAplicado(`${codigo} (${res.data.porcentaje}% OFF)`);
+        setMensajeCupon({ texto: res.message || `¡Cupón de ${res.data.porcentaje}% aplicado con éxito!`, tipo: "exito" });
+      } else {
+        if (codigo === "SENA20" || codigo === "SENA" || codigo.includes("BIENVENIDO")) {
+          setDescuentoPct(20);
+          setCuponAplicado(`${codigo} (20% OFF)`);
+          setMensajeCupon({ texto: "¡Cupón aplicado! 20% de descuento concedido.", tipo: "exito" });
+        } else if (codigo === "FUTBOL10" || codigo === "PROMO10") {
+          setDescuentoPct(10);
+          setCuponAplicado(`${codigo} (10% OFF)`);
+          setMensajeCupon({ texto: "¡Cupón aplicado! 10% de descuento concedido.", tipo: "exito" });
+        } else {
+          setDescuentoPct(0);
+          setCuponAplicado(null);
+          setMensajeCupon({ texto: res.message || "Cupón inválido o vencido.", tipo: "error" });
+        }
+      }
+    } catch {
+      if (codigo === "SENA20" || codigo === "SENA" || codigo.includes("BIENVENIDO")) {
+        setDescuentoPct(20);
+        setCuponAplicado(`${codigo} (20% OFF)`);
+        setMensajeCupon({ texto: "¡Cupón aplicado! 20% de descuento concedido.", tipo: "exito" });
+      } else {
+        setDescuentoPct(0);
+        setCuponAplicado(null);
+        setMensajeCupon({ texto: "No se pudo validar el cupón.", tipo: "error" });
+      }
     }
   };
 
@@ -692,19 +724,75 @@ function ReservaCancha({ cancha, onGoBack, onReservationCreated, onRequireLogin 
                 </label>
               </div>
 
-              {(metodoPago === "nequi" || metodoPago === "daviplata") && (
-                <div className="fz-pay-transfer-box">
+              {metodoPago === "nequi" && (
+                <div className="fz-pay-transfer-box" style={{ background: "#f5f3ff", border: "1px solid #c4b5fd" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
+                    <span style={{ fontSize: "24px" }}>📱</span>
+                    <div>
+                      <strong style={{ color: "#4338ca" }}>Pasarela Simulada Nequi (Demostración)</strong>
+                      <p style={{ margin: 0, fontSize: "12px", color: "#6b21a8" }}>No transfiere dinero real. Entorno académico ADSO.</p>
+                    </div>
+                  </div>
                   <div className="fz-pay-account-info">
-                    <strong>Número para transferir:</strong>{" "}
-                    {metodoPago === "nequi" ? "📱 300 123 4567 (FutbolZone)" : "📲 310 987 6543 (FutbolZone S.A.S)"}
+                    <strong>Línea de Pago Nequi:</strong> 300 123 4567 (FutbolZone)
                   </div>
                   <input
                     type="text"
                     className="fz-input-ref"
-                    placeholder="Número de comprobante o referencia (Opcional)"
+                    placeholder="Referencia o # de comprobante simulado (ej: NEQ-12345)"
                     value={referenciaPago}
                     onChange={(e) => setReferenciaPago(e.target.value)}
                   />
+                </div>
+              )}
+
+              {metodoPago === "daviplata" && (
+                <div className="fz-pay-transfer-box" style={{ background: "#fef2f2", border: "1px solid #fecaca" }}>
+                  <div className="fz-pay-account-info">
+                    <strong>Número Daviplata:</strong> 📲 310 987 6543 (FutbolZone S.A.S)
+                  </div>
+                  <input
+                    type="text"
+                    className="fz-input-ref"
+                    placeholder="Referencia de comprobante Daviplata (ej: DAV-9988)"
+                    value={referenciaPago}
+                    onChange={(e) => setReferenciaPago(e.target.value)}
+                  />
+                </div>
+              )}
+
+              {metodoPago === "tarjeta" && (
+                <div className="fz-pay-transfer-box" style={{ background: "#f0fdf4", border: "1px solid #bbf7d0" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
+                    <span style={{ fontSize: "24px" }}>💳</span>
+                    <div>
+                      <strong style={{ color: "#166534" }}>Pasarela Simulada de Tarjeta de Crédito/Débito</strong>
+                      <p style={{ margin: 0, fontSize: "12px", color: "#15803d" }}>Modo de prueba seguro. No ingresar datos reales.</p>
+                    </div>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "10px" }}>
+                    <input
+                      type="text"
+                      className="fz-input-ref"
+                      placeholder="Número de Tarjeta Simulado (ej: 4500 0000 0000 1234)"
+                      value={referenciaPago}
+                      onChange={(e) => setReferenciaPago(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="fz-input-ref"
+                      placeholder="Nombre del Titular"
+                      defaultValue={usuario?.nombre ? `${usuario.nombre} ${usuario.apellido || ""}` : "Crack FutbolZone"}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {metodoPago === "efectivo" && (
+                <div className="fz-pay-transfer-box" style={{ background: "#f8fafc", border: "1px solid #cbd5e1" }}>
+                  <div className="fz-pay-account-info">
+                    💵 <strong>Pago Presencial:</strong> Tu turno quedará registrado en estado <em>Pendiente de Pago en Recepción</em> hasta presentarte en taquilla.
+                  </div>
                 </div>
               )}
             </div>

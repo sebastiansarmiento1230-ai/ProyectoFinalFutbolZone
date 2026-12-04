@@ -3,6 +3,7 @@ import "./DashboardAdmin.css";
 import * as XLSX from "xlsx";
 import { api } from "../services/api";
 import { notificarAdmin, notificarCliente, notificarTodosLosUsuarios } from "../services/notifications";
+import NotificacionesPill from "./NotificacionesPill";
 
 interface DashboardAdminProps {
   onLogout: () => void;
@@ -18,8 +19,11 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
   const [cargando, setCargando] = useState<boolean>(true);
   const [feedbackMsg, setFeedbackMsg] = useState<{ texto: string; tipo: "exito" | "error" } | null>(null);
 
-  // Filtro de Reservas
+  // Filtro de Reservas y Búsqueda de Clientes
   const [filtroEstadoReserva, setFiltroEstadoReserva] = useState<string>("todas");
+  const [busquedaReserva, setBusquedaReserva] = useState<string>("");
+  const [filtroCanchaReserva, setFiltroCanchaReserva] = useState<string>("todas");
+  const [filtroFechaReserva, setFiltroFechaReserva] = useState<string>("");
 
   // Anuncio Global
   const [tituloAnuncio, setTituloAnuncio] = useState<string>("PROMO NOCTURNA 10% OFF");
@@ -214,18 +218,33 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
         const nomCancha = reservaModificada?.cancha_nombre || "la cancha";
         const nomCliente = reservaModificada?.cliente || "Cliente";
         const fechaRes = reservaModificada?.fecha || "la fecha agendada";
-        const usuarioId = reservaModificada?.usuario_id;
+        const usuarioId = reservaModificada?.usuario_id || 2;
 
         if (nuevoEstado === "confirmada") {
-          notificarCliente(usuarioId, {
-            titulo: "Reserva Confirmada por la Sede",
-            mensaje: `Tu reserva en ${nomCancha} para el ${fechaRes} ha sido CONFIRMADA. Te esperamos en la sede deportiva.`,
-            tipo: "reserva",
-            accionVista: "client_dashboard",
-          });
+          // Guardar flag para saludo de bienvenida en el dashboard del cliente
+          localStorage.setItem("fz_reserva_recien_confirmada", JSON.stringify({
+            cancha: nomCancha,
+            fecha: fechaRes,
+            id,
+            timestamp: Date.now()
+          }));
+
+          const notifMsg = {
+            titulo: "¡Reserva Confirmada por la Sede! ⚽",
+            mensaje: `Tu reserva en ${nomCancha} para el ${fechaRes} ha sido ACEPTADA y CONFIRMADA por la administración. Te esperamos en la sede deportiva.`,
+            tipo: "reserva" as const,
+            accionVista: "client_dashboard" as const,
+          };
+
+          // Notificar al ID del usuario y a claves fallback del cliente
+          notificarCliente(usuarioId, notifMsg);
+          notificarCliente(2, notifMsg);
+          notificarCliente("cliente", notifMsg);
+          notificarCliente("guest", notifMsg);
+
           notificarAdmin({
             titulo: "Reserva Aprobada",
-            mensaje: `Se ha confirmado exitosamente la reserva #${id} (${nomCliente}).`,
+            mensaje: `Se ha confirmado exitosamente la reserva #${id} (${nomCliente}) en ${nomCancha}.`,
             tipo: "reserva",
             accionVista: "admin_dashboard",
           });
@@ -470,10 +489,28 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
     ];
   }
 
-  // Filtrado de reservas
+  // Filtrado reactivo de reservas con búsqueda por cliente, correo, id y filtros
   const reservasFiltradas = reservas.filter((r) => {
-    if (filtroEstadoReserva === "todas") return true;
-    return r.estado === filtroEstadoReserva;
+    // 1. Filtro por estado
+    if (filtroEstadoReserva !== "todas" && r.estado !== filtroEstadoReserva) return false;
+
+    // 2. Filtro por cancha
+    if (filtroCanchaReserva !== "todas" && String(r.cancha_id) !== filtroCanchaReserva) return false;
+
+    // 3. Filtro por fecha
+    if (filtroFechaReserva && r.fecha !== filtroFechaReserva) return false;
+
+    // 4. Búsqueda por texto (Nombre del cliente, Correo electrónico o ID de reserva)
+    if (busquedaReserva.trim()) {
+      const q = busquedaReserva.toLowerCase().trim();
+      const matchCliente = (r.cliente || "").toLowerCase().includes(q);
+      const matchEmail = (r.cliente_email || "").toLowerCase().includes(q);
+      const matchId = String(r.id).includes(q);
+      const matchCancha = (r.cancha_nombre || "").toLowerCase().includes(q);
+      if (!matchCliente && !matchEmail && !matchId && !matchCancha) return false;
+    }
+
+    return true;
   });
 
   return (
@@ -568,7 +605,8 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
             {cargando && <div className="fz-sync-status">Sincronizando base de datos en tiempo real...</div>}
           </div>
 
-          <div className="fz-header-actions">
+          <div className="fz-header-actions" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <NotificacionesPill onNavigate={(v) => { if (v === "admin_dashboard") setTabActiva("reservas"); }} />
             {tabActiva === "canchas" && (
               <button
                 type="button"
@@ -1172,6 +1210,52 @@ function DashboardAdmin({ onLogout, onPublicarAnuncio }: DashboardAdminProps) {
                 </div>
               </form>
             )}
+
+            {/* Barra de Búsqueda y Filtros Combinados */}
+            <div className="fz-reservation-search-bar" style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "16px", background: "rgba(16, 185, 129, 0.05)", padding: "14px", borderRadius: "10px", border: "1px solid rgba(16, 185, 129, 0.2)" }}>
+              <div style={{ flex: "1 1 240px" }}>
+                <input
+                  type="text"
+                  placeholder="🔍 Buscar por Cliente, Correo o # Reserva..."
+                  value={busquedaReserva}
+                  onChange={(e) => setBusquedaReserva(e.target.value)}
+                  style={{ width: "100%", padding: "10px 14px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+                />
+              </div>
+
+              <div style={{ flex: "0 1 180px" }}>
+                <select
+                  value={filtroCanchaReserva}
+                  onChange={(e) => setFiltroCanchaReserva(e.target.value)}
+                  style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+                >
+                  <option value="todas">Todas las Canchas</option>
+                  {canchas.map((c) => (
+                    <option key={c.id} value={String(c.id)}>{c.nombre}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ flex: "0 1 160px" }}>
+                <input
+                  type="date"
+                  value={filtroFechaReserva}
+                  onChange={(e) => setFiltroFechaReserva(e.target.value)}
+                  style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+                />
+              </div>
+
+              { (busquedaReserva || filtroCanchaReserva !== "todas" || filtroFechaReserva) && (
+                <button
+                  type="button"
+                  className="fz-btn-outline"
+                  onClick={() => { setBusquedaReserva(""); setFiltroCanchaReserva("todas"); setFiltroFechaReserva(""); }}
+                  style={{ padding: "8px 14px" }}
+                >
+                  ✕ Limpiar Filtros
+                </button>
+              )}
+            </div>
 
             <div className="fz-table-filters">
               <div className="fz-filters-left">

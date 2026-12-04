@@ -16,6 +16,7 @@ import UbicacionMapa from "./components/UbicacionMapa";
 import AnuncioBanner from "./components/AnuncioBanner";
 import TablonRetos from "./components/TablonRetos";
 import ThemeJoystick from "./components/ThemeJoystick";
+import FutbolZoneAssistant from "./components/FutbolZoneAssistant";
 import Icons from "./components/Icons";
 import { getStoredUser, removeAuthToken } from "./services/api";
 
@@ -107,46 +108,91 @@ function App() {
     else setVista("client_dashboard");
   };
 
+  const manejarNavegacionAsistente = (target: string) => {
+    if (target.startsWith("section:")) {
+      const sectionId = target.replace("section:", "");
+      setCanchaParaReservar(null);
+      setVista("landing");
+      window.setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
+      }, 120);
+      return;
+    }
+    if (target === "view:client_dashboard") {
+      if (usuario) {
+        irADashboard();
+      } else {
+        setVista("login");
+      }
+      return;
+    }
+    if (target === "view:login") {
+      setVista("login");
+      return;
+    }
+    if (target === "view:registro") {
+      setVista("registro");
+    }
+  };
+
+  const assistantWidget = (
+    <FutbolZoneAssistant
+      usuario={usuario}
+      tema={tema}
+      onNavigateAction={manejarNavegacionAsistente}
+    />
+  );
+
   // Página independiente de Configuración de Reserva
   if (vista === "reserva" && canchaParaReservar) {
     return (
-      <ReservaCancha
-        cancha={canchaParaReservar}
-        onGoBack={() => {
-          setCanchaParaReservar(null);
-          setVista("landing");
-        }}
-        onReservationCreated={() => {
-          setCanchaParaReservar(null);
-          setVista("client_dashboard");
-        }}
-        onRequireLogin={() => setVista("login")}
-      />
+      <>
+        <ReservaCancha
+          cancha={canchaParaReservar}
+          onGoBack={() => {
+            setCanchaParaReservar(null);
+            setVista("landing");
+          }}
+          onReservationCreated={() => {
+            setCanchaParaReservar(null);
+            setVista("client_dashboard");
+          }}
+          onRequireLogin={() => setVista("login")}
+        />
+        {assistantWidget}
+      </>
     );
   }
 
   // Dashboard de Admin
   if (vista === "admin_dashboard" && usuario?.rol === "admin") {
     return (
-      <DashboardAdmin
-        onLogout={cerrarSesion}
-        onPublicarAnuncio={(nuevoAnuncio) => setAnuncioGlobal(nuevoAnuncio)}
-      />
+      <>
+        <DashboardAdmin
+          onLogout={cerrarSesion}
+          onPublicarAnuncio={(nuevoAnuncio) => setAnuncioGlobal(nuevoAnuncio)}
+        />
+        {assistantWidget}
+      </>
     );
   }
 
   // Dashboard de Cliente
   if (vista === "client_dashboard" && usuario) {
     return (
-      <DashboardCliente
-        usuario={usuario}
-        onLogout={cerrarSesion}
-        onGoToBooking={() => setVista("landing")}
-      />
+      <>
+        <DashboardCliente
+          usuario={usuario}
+          onLogout={cerrarSesion}
+          onGoToBooking={() => setVista("landing")}
+        />
+        {assistantWidget}
+      </>
     );
   }
 
   return (
+    <>
     <div className={`app-device-wrapper ${tema === "oscuro" ? "dark-mode" : ""} ${modoDispositivo === "celular" ? "sim-mobile-active" : "sim-desktop-active"}`}>
       {/* Marco de celular interactivo (si está en modo celular) */}
       <div className="fz-screen-viewport">
@@ -459,6 +505,8 @@ function App() {
     onCambiarModoDispositivo={setModoDispositivo}
   />
 </div>
+  {assistantWidget}
+  </>
   );
 }
 

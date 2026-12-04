@@ -7,6 +7,7 @@ import TicketReservaModal from "./TicketReservaModal";
 import TorneosView from "./TorneosView";
 import TablonRetos from "./TablonRetos";
 import RecuperarPasswordModal from "./RecuperarPasswordModal";
+import NotificacionesPill from "./NotificacionesPill";
 
 interface DashboardClienteProps {
   usuario: any;
@@ -21,6 +22,7 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
   const [reservaParaTicket, setReservaParaTicket] = useState<any | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [mostrarModalRecuperar, setMostrarModalRecuperar] = useState<boolean>(false);
+  const [notifConfirmada, setNotifConfirmada] = useState<{ cancha: string; fecha: string; id?: number } | null>(null);
 
   // 🔍 ESTADOS DE BÚSQUEDA Y FILTRADO DE RESERVAS (ETAPA 4)
   const [filtroCancha, setFiltroCancha] = useState<string>("todas");
@@ -45,6 +47,12 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
 
   useEffect(() => {
     cargarReservas();
+    try {
+      const recien = localStorage.getItem("fz_reserva_recien_confirmada");
+      if (recien) {
+        setNotifConfirmada(JSON.parse(recien));
+      }
+    } catch {}
   }, []);
 
   const cargarReservas = async () => {
@@ -374,7 +382,8 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
             {cargando && <div className="fz-sync-status">Sincronizando información...</div>}
           </div>
 
-          <div className="fz-client-top-actions">
+          <div className="fz-client-top-actions" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <NotificacionesPill onNavigate={(v) => { if (v === "client_dashboard") setTabActiva("reservas"); }} />
             <button type="button" className="fz-btn-primary" onClick={onGoToBooking}>
               + Nueva Reserva
             </button>
@@ -383,6 +392,31 @@ function DashboardCliente({ usuario, onLogout, onGoToBooking }: DashboardCliente
             </button>
           </div>
         </header>
+
+        {/* Banner Celebratorio de Reserva Aceptada por el Administrador */}
+        {notifConfirmada && (
+          <div className="fz-banner-reserva-confirmada">
+            <div className="fz-banner-confirmada-content">
+              <span className="fz-banner-icon">🎉</span>
+              <div>
+                <strong>¡Tu reservación ha sido aceptada y confirmada! ⚽</strong>
+                <p>
+                  El Administrador ha verificado tu pago y confirmado tu turno en <strong>{notifConfirmada.cancha}</strong> para la fecha <strong>{notifConfirmada.fecha}</strong>. Tu cancha ya está 100% apartada.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="fz-btn-banner-dismiss"
+              onClick={() => {
+                localStorage.removeItem("fz_reserva_recien_confirmada");
+                setNotifConfirmada(null);
+              }}
+            >
+              Entendido ✕
+            </button>
+          </div>
+        )}
 
         {mensaje && (
           <div className="fz-client-banner-alert">

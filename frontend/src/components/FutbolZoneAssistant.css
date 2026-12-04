@@ -1,0 +1,815 @@
+/* ===================================================
+   FUTBOLZONE ASSISTANT — ESTILOS IDENTIDAD DEPORTIVA RAG
+   =================================================== */
+
+.fz-assistant-root {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --fz-chat-primary: #10b981;
+  --fz-chat-primary-dark: #059669;
+  --fz-chat-bg: #ffffff;
+  --fz-chat-surface: #f8fafc;
+  --fz-chat-border: rgba(16, 185, 129, 0.22);
+  --fz-chat-text: #0f172a;
+  --fz-chat-muted: #64748b;
+  --fz-chat-bubble-bot: #f1f5f9;
+  --fz-chat-shadow: 0 22px 50px rgba(7, 31, 21, 0.22), 0 0 0 1px rgba(16, 185, 129, 0.16);
+}
+
+.fz-assistant-root.fz-assistant-dark {
+  --fz-chat-bg: #071f15;
+  --fz-chat-surface: #0b261b;
+  --fz-chat-border: rgba(16, 185, 129, 0.3);
+  --fz-chat-text: #f8fafc;
+  --fz-chat-muted: #94a3b8;
+  --fz-chat-bubble-bot: #0f2f22;
+  --fz-chat-shadow: 0 24px 56px rgba(0, 0, 0, 0.65), 0 0 24px rgba(16, 185, 129, 0.18);
+}
+
+/* ── BOTÓN FLOTANTE EN ESQUINA INFERIOR DERECHA ── */
+.fz-assistant-fab {
+  position: fixed;
+  bottom: 84px;
+  right: 24px;
+  z-index: 1100;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 9px;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #071f15 0%, #052e16 55%, #059669 100%);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(5, 46, 22, 0.38), 0 0 18px rgba(16, 185, 129, 0.28);
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s ease;
+  animation: fzFabFloat 3.6s ease-in-out infinite;
+}
+
+.fz-assistant-fab:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 14px 34px rgba(5, 46, 22, 0.48), 0 0 26px rgba(16, 185, 129, 0.48);
+}
+
+.fz-fab-pulse-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 2px solid rgba(16, 185, 129, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  animation: fzFabPulse 2.8s ease-out infinite;
+}
+
+.fz-fab-ball-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.45);
+  flex-shrink: 0;
+}
+
+.fz-fab-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  text-align: left;
+}
+
+.fz-fab-label strong {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.fz-fab-label small {
+  font-size: 10.5px;
+  color: #a7f3d0;
+  font-weight: 600;
+}
+
+/* ── ESTADO MINIMIZADO ── */
+.fz-assistant-minimized-pill {
+  position: fixed;
+  bottom: 84px;
+  right: 24px;
+  z-index: 1100;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 999px;
+  background: var(--fz-chat-bg);
+  color: var(--fz-chat-text);
+  border: 1px solid var(--fz-chat-border);
+  box-shadow: var(--fz-chat-shadow);
+  animation: fzWindowSlideUp 0.2s ease-out;
+}
+
+.fz-min-pill-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.fz-min-pill-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(100, 116, 139, 0.14);
+  color: var(--fz-chat-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fz-min-pill-close:hover {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}
+
+/* ── VENTANA DEL CHATBOT ── */
+.fz-assistant-window {
+  position: fixed;
+  bottom: 84px;
+  right: 24px;
+  width: 396px;
+  max-width: calc(100vw - 32px);
+  height: 575px;
+  max-height: calc(100vh - 110px);
+  z-index: 1150;
+  display: flex;
+  flex-direction: column;
+  background: var(--fz-chat-bg);
+  color: var(--fz-chat-text);
+  border-radius: 22px;
+  border: 1px solid var(--fz-chat-border);
+  box-shadow: var(--fz-chat-shadow);
+  overflow: hidden;
+  animation: fzWindowSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ── CABECERA ESTADIO FUTBOLZONE ── */
+.fz-assistant-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  background: linear-gradient(135deg, #071f15 0%, #052e16 55%, #059669 100%);
+  color: #ffffff;
+  border-bottom: 1px solid rgba(52, 211, 153, 0.28);
+  flex-shrink: 0;
+}
+
+.fz-header-identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.fz-assistant-avatar {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.38);
+  flex-shrink: 0;
+}
+
+.fz-avatar-online-dot {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 2px solid #071f15;
+}
+
+.fz-header-titles {
+  min-width: 0;
+  text-align: left;
+}
+
+.fz-header-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fz-header-name-row h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.2px;
+}
+
+.fz-online-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.fz-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+  display: inline-block;
+}
+
+.fz-header-subtitle {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: rgba(226, 232, 240, 0.85);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fz-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.fz-header-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.fz-header-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.fz-header-btn.close:hover {
+  background: rgba(239, 68, 68, 0.85);
+  border-color: rgba(254, 202, 202, 0.5);
+}
+
+/* ── CUERPO / ÁREA DE CONVERSACIÓN ── */
+.fz-assistant-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(16, 185, 129, 0.06) 0%, transparent 50%),
+    var(--fz-chat-surface);
+  text-align: left;
+}
+
+.fz-assistant-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.fz-assistant-body::-webkit-scrollbar-thumb {
+  background: rgba(16, 185, 129, 0.3);
+  border-radius: 999px;
+}
+
+/* ── ÁREA DE BIENVENIDA ── */
+.fz-welcome-card {
+  background: var(--fz-chat-bg);
+  border: 1px solid var(--fz-chat-border);
+  border-left: 4px solid var(--fz-chat-primary);
+  border-radius: 16px;
+  padding: 13px 14px;
+  box-shadow: 0 6px 18px rgba(4, 23, 14, 0.06);
+}
+
+.fz-welcome-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: var(--fz-chat-primary-dark);
+  background: rgba(16, 185, 129, 0.12);
+  border-radius: 999px;
+  padding: 3px 9px;
+  margin-bottom: 8px;
+}
+
+.fz-assistant-dark .fz-welcome-badge {
+  color: #34d399;
+}
+
+.fz-welcome-text {
+  font-size: 13.2px;
+  line-height: 1.5;
+  color: var(--fz-chat-text);
+}
+
+/* ── TARJETAS DE PREGUNTAS FRECUENTES INICIALES ── */
+.fz-initial-faqs-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: fzFadeIn 0.3s ease-out;
+}
+
+.fz-faqs-section-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--fz-chat-muted);
+  padding-left: 2px;
+}
+
+.fz-initial-faqs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fz-faq-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--fz-chat-border);
+  background: var(--fz-chat-bg);
+  color: var(--fz-chat-text);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(4, 23, 14, 0.04);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.fz-faq-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--fz-chat-primary);
+  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.15);
+  background: rgba(16, 185, 129, 0.05);
+}
+
+.fz-faq-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: rgba(16, 185, 129, 0.13);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.fz-faq-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fz-faq-question {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fz-chat-text);
+  line-height: 1.3;
+}
+
+.fz-faq-desc {
+  font-size: 11.5px;
+  color: var(--fz-chat-muted);
+  line-height: 1.35;
+}
+
+.fz-faq-arrow {
+  color: var(--fz-chat-primary);
+  font-weight: 800;
+  font-size: 14px;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.fz-faq-card:hover .fz-faq-arrow {
+  transform: translateX(3px);
+}
+
+/* ── MENSAJES DE CONVERSACIÓN ── */
+.fz-msg-row {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  animation: fzFadeIn 0.22s ease-out;
+}
+
+.fz-msg-row.user {
+  align-items: flex-end;
+}
+
+.fz-msg-row.assistant {
+  align-items: flex-start;
+}
+
+.fz-msg-bubble {
+  max-width: 88%;
+  padding: 11px 14px;
+  border-radius: 16px;
+  font-size: 13.2px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.fz-msg-bubble.user {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  border-bottom-right-radius: 5px;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.28);
+}
+
+.fz-msg-bubble.user p {
+  margin: 0;
+  color: #ffffff;
+}
+
+.fz-msg-bubble.assistant {
+  background: var(--fz-chat-bg);
+  color: var(--fz-chat-text);
+  border: 1px solid var(--fz-chat-border);
+  border-bottom-left-radius: 5px;
+  box-shadow: 0 4px 14px rgba(4, 23, 14, 0.05);
+}
+
+.fz-msg-bubble.assistant.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.fz-chat-formatted-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fz-chat-paragraph {
+  margin: 0;
+}
+
+.fz-chat-spacer {
+  height: 5px;
+}
+
+.fz-chat-bullet-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding-left: 2px;
+}
+
+.fz-chat-bullet-dot {
+  color: var(--fz-chat-primary);
+  font-weight: 900;
+}
+
+.fz-msg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 10.5px;
+  opacity: 0.72;
+  flex-wrap: wrap;
+}
+
+.fz-rag-source-pill {
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--fz-chat-primary-dark);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.fz-assistant-dark .fz-rag-source-pill {
+  color: #34d399;
+}
+
+/* ── BOTONES DE ACCIÓN Y NAVEGACIÓN ── */
+.fz-msg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.fz-action-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--fz-chat-primary-dark);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.fz-assistant-dark .fz-action-nav-btn {
+  color: #34d399;
+}
+
+.fz-action-nav-btn:hover {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  border-color: transparent;
+  transform: translateY(-1px);
+}
+
+/* ── SUGERENCIAS DESPUÉS DE CADA RESPUESTA ── */
+.fz-followup-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 94%;
+  margin-top: 2px;
+}
+
+.fz-suggestions-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--fz-chat-muted);
+}
+
+.fz-suggestions-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fz-suggestion-chip {
+  border: 1px solid var(--fz-chat-border);
+  background: var(--fz-chat-bg);
+  color: var(--fz-chat-text);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.fz-suggestion-chip:hover {
+  border-color: var(--fz-chat-primary);
+  color: var(--fz-chat-primary-dark);
+  background: rgba(16, 185, 129, 0.08);
+  transform: translateY(-1px);
+}
+
+.fz-assistant-dark .fz-suggestion-chip:hover {
+  color: #34d399;
+}
+
+/* ── INDICADOR DE ESCRITURA ── */
+.fz-typing-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border-bottom-left-radius: 5px;
+  background: var(--fz-chat-bg);
+  border: 1px solid var(--fz-chat-border);
+}
+
+.fz-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fz-typing-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fz-chat-primary);
+  animation: fzBounceDot 1.2s infinite ease-in-out;
+}
+
+.fz-typing-dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.fz-typing-dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.fz-typing-label {
+  font-size: 12px;
+  color: var(--fz-chat-muted);
+  font-weight: 600;
+}
+
+/* ── FOOTER E INPUT ── */
+.fz-assistant-footer {
+  padding: 10px 12px 11px;
+  background: var(--fz-chat-bg);
+  border-top: 1px solid var(--fz-chat-border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.fz-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--fz-chat-surface);
+  border: 1px solid var(--fz-chat-border);
+  border-radius: 14px;
+  padding: 5px 6px 5px 12px;
+}
+
+.fz-input-bar:focus-within {
+  border-color: var(--fz-chat-primary);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+}
+
+.fz-chat-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--fz-chat-text);
+  font-family: inherit;
+  font-size: 13.5px;
+  min-width: 0;
+}
+
+.fz-chat-input::placeholder {
+  color: var(--fz-chat-muted);
+}
+
+.fz-send-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  border: none;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+}
+
+.fz-send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.fz-footer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.fz-new-chat-link {
+  border: none;
+  background: transparent;
+  color: var(--fz-chat-primary-dark);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.fz-assistant-dark .fz-new-chat-link {
+  color: #34d399;
+}
+
+.fz-new-chat-link:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fz-powered-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--fz-chat-muted);
+}
+
+/* ── ANIMACIONES ── */
+@keyframes fzFabFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes fzFabPulse {
+  0% { transform: scale(0.98); opacity: 0.65; }
+  75% { transform: scale(1.08); opacity: 0; }
+  100% { transform: scale(1.08); opacity: 0; }
+}
+
+@keyframes fzWindowSlideUp {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes fzFadeIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fzBounceDot {
+  0%, 80%, 100% { transform: scale(0.65); opacity: 0.45; }
+  40% { transform: scale(1); opacity: 1; }
+}
+
+/* ── RESPONSIVE CELULAR ── */
+@media (max-width: 600px) {
+  .fz-assistant-fab {
+    bottom: 76px;
+    right: 16px;
+    padding: 7px 13px 7px 7px;
+  }
+
+  .fz-fab-label strong {
+    font-size: 12px;
+  }
+
+  .fz-fab-label small {
+    display: none;
+  }
+
+  .fz-assistant-minimized-pill {
+    bottom: 76px;
+    right: 16px;
+  }
+
+  .fz-assistant-window {
+    bottom: 12px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+    height: min(78vh, 590px);
+    max-height: calc(100vh - 24px);
+    border-radius: 20px;
+  }
+}

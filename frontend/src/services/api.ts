@@ -234,6 +234,15 @@ function handleOfflineExpoFallback(endpoint: string, options: RequestInit = {}):
     return { success: true, message: "Reserva cancelada con éxito" };
   }
 
+  // Actualizar Reserva / Estado de Reserva (Admin / Cliente)
+  if (endpoint.startsWith("/reservas/") && (method === "PUT" || method === "PATCH")) {
+    const id = Number(endpoint.split("/")[2]);
+    let list = getLocalReservas();
+    list = list.map((r) => (r.id === id ? { ...r, ...body } : r));
+    saveLocalReservas(list);
+    return { success: true, message: "Reserva actualizada con éxito" };
+  }
+
   // Estado reserva directo
   if (endpoint.includes("/estado")) {
     return { success: true, message: "Estado actualizado" };
@@ -489,4 +498,50 @@ export const api = {
     request<any>(`/reservas/${id}/estado?estado=${estado}`, {
       method: "PATCH",
     }),
+
+  // Fidelización, Cupones y Verificación
+  iniciarRegistro: (datos: { nombre: string; apellido: string; correo: string; password: string; telefono?: string }) =>
+    request<any>("/fidelizacion/registro/iniciar", {
+      method: "POST",
+      body: JSON.stringify(datos),
+    }),
+
+  verificarRegistro: (datos: { correo: string; codigo: string }) =>
+    request<any>("/fidelizacion/registro/verificar", {
+      method: "POST",
+      body: JSON.stringify(datos),
+    }),
+
+  reenviarCodigoRegistro: (correo: string) =>
+    request<any>("/fidelizacion/registro/reenviar", {
+      method: "POST",
+      body: JSON.stringify({ correo }),
+    }),
+
+  obtenerNotificaciones: (es_admin: boolean = false, usuario_id?: number) =>
+    request<any>(`/fidelizacion/notificaciones?es_admin=${es_admin}${usuario_id ? `&usuario_id=${usuario_id}` : ""}`),
+
+  marcarNotificacionLeida: (id: number) =>
+    request<any>(`/fidelizacion/notificaciones/${id}/leer`, { method: "PATCH" }),
+
+  marcarTodasNotificacionesLeidas: (es_admin: boolean = false, usuario_id?: number) =>
+    request<any>(`/fidelizacion/notificaciones/marcar-todas?es_admin=${es_admin}${usuario_id ? `&usuario_id=${usuario_id}` : ""}`, {
+      method: "POST",
+    }),
+
+  obtenerMisCupones: (usuario_id: number) =>
+    request<any>(`/fidelizacion/cupones/mis-cupones?usuario_id=${usuario_id}`),
+
+  validarCupon: (datos: { codigo: string; cancha_id: number; monto_base: number; usuario_id?: number }) =>
+    request<any>(`/fidelizacion/cupones/validar${datos.usuario_id ? `?usuario_id=${datos.usuario_id}` : ""}`, {
+      method: "POST",
+      body: JSON.stringify({
+        codigo: datos.codigo,
+        cancha_id: datos.cancha_id,
+        monto_base: datos.monto_base,
+      }),
+    }),
+
+  obtenerFidelizacion: (usuario_id: number) =>
+    request<any>(`/fidelizacion/fidelizacion/${usuario_id}`),
 };

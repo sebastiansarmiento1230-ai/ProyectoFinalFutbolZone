@@ -22,17 +22,38 @@ function Canchas({ onSelectCancha }: CanchasProps) {
   }, []);
 
   const obtenerImagenCancha = (nombre: string, tipo: string): string => {
-    const texto = (nombre + " " + tipo).toLowerCase();
-    if (texto.includes("5")) {
-      return "https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&w=600&q=80";
+    const nom = (nombre || "").toLowerCase();
+    const tip = (tipo || "").toLowerCase();
+
+    // 1. Cancha Central (Fútbol 5 Sintética Premium con iluminación nocturna)
+    if (nom.includes("central")) {
+      return "https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&w=800&q=80";
     }
-    if (texto.includes("7")) {
-      return "https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=600&q=80";
+    // 2. Cancha Norte (Fútbol 7 Césped Abierto con reflectores LED de estadio)
+    if (nom.includes("norte")) {
+      return "https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=800&q=80";
     }
-    if (texto.includes("11")) {
-      return "https://images.unsplash.com/photo-1518091043644-c1d4457512c6?auto=format&fit=crop&w=600&q=80";
+    // 3. Cancha Sur (Fútbol 11 Cancha reglamentaria completa de torneo)
+    if (nom.includes("sur")) {
+      return "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=800&q=80";
     }
-    return "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=600&q=80";
+    // 4. Cancha Este (Fútbol 5 Techada / Indoor con cubierta protectora)
+    if (nom.includes("este")) {
+      return "https://images.unsplash.com/photo-1551958219-acbc608c6377?auto=format&fit=crop&w=800&q=80";
+    }
+    // 5. Cancha Oeste (Fútbol 7 Cubierta con graderías de aficionados)
+    if (nom.includes("oeste")) {
+      return "https://images.unsplash.com/photo-1518091043644-c1d4457512c6?auto=format&fit=crop&w=800&q=80";
+    }
+
+    // Fallbacks por tipo
+    if (tip.includes("11")) {
+      return "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=800&q=80";
+    }
+    if (tip.includes("7")) {
+      return "https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=800&q=80";
+    }
+    return "https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&w=800&q=80";
   };
 
   const cargarCanchas = async () => {

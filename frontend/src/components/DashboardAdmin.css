@@ -789,6 +789,26 @@
   background: #f8fafc;
 }
 
+body.dark-mode .fz-data-table tr:hover td,
+.dark-mode .fz-data-table tr:hover td,
+.app-main-wrapper.dark-mode .fz-data-table tr:hover td {
+  background: rgba(16, 185, 129, 0.12) !important;
+  color: #f8fafc !important;
+}
+
+body.dark-mode .fz-data-table td,
+.dark-mode .fz-data-table td {
+  color: #e2e8f0;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+body.dark-mode .fz-data-table th,
+.dark-mode .fz-data-table th {
+  background: #0b261b;
+  color: #94a3b8;
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
 .fz-cancha-tag {
   display: inline-block;
   background: #f1f5f9;

@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import "./Registro.css";
 import { api } from "../services/api";
-import { notificarAdmin } from "../services/notifications";
 import Icons from "./Icons";
 
 interface RegistroProps {
@@ -23,6 +22,10 @@ function Registro({ onRegisterSuccess, onSwitchToLogin, onGoHome }: RegistroProp
   const [mostrarModalHabeasData, setMostrarModalHabeasData] = useState<boolean>(false);
   const [cargando, setCargando] = useState<boolean>(false);
   const [mensaje, setMensaje] = useState<{ texto: string; tipo: "exito" | "error" } | null>(null);
+
+  // Paso de verificación por código de email
+  const [pasoVerificacion, setPasoVerificacion] = useState<boolean>(false);
+  const [codigoVerificacion, setCodigoVerificacion] = useState<string>("");
 
   // Requisitos dinámicos de contraseña
   const tieneLongitud = password.length >= 8;
@@ -104,7 +107,7 @@ function Registro({ onRegisterSuccess, onSwitchToLogin, onGoHome }: RegistroProp
     setMensaje(null);
 
     try {
-      const res = await api.registro({
+      const res = await api.iniciarRegistro({
         nombre: nombre.trim(),
         apellido: apellido.trim(),
         correo: correo.trim().toLowerCase(),
@@ -113,26 +116,67 @@ function Registro({ onRegisterSuccess, onSwitchToLogin, onGoHome }: RegistroProp
       });
 
       if (res.success) {
-        notificarAdmin({
-          titulo: "Nuevo Cliente Registrado",
-          mensaje: `Se ha registrado ${nombre.trim()} ${apellido.trim()} (${correo.trim()}) en la plataforma.`,
-          tipo: "sistema",
-          accionVista: "admin_dashboard",
-        });
-
+        setPasoVerificacion(true);
         setMensaje({
-          texto: "¡Cuenta creada exitosamente! Redirigiendo al inicio de sesión...",
+          texto: "¡Hemos enviado un código de 6 dígitos a tu correo! Ingrésalo a continuación para activar tu cuenta.",
+          tipo: "exito",
+        });
+      } else {
+        setMensaje({ texto: res.message || "Error al iniciar el registro.", tipo: "error" });
+      }
+    } catch (err: any) {
+      setMensaje({ texto: err.message || "Ocurrió un error al conectar con el servidor.", tipo: "error" });
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  const manejarVerificarCodigo = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!codigoVerificacion || codigoVerificacion.trim().length !== 6) {
+      setMensaje({ texto: "Por favor introduce el código completo de 6 dígitos.", tipo: "error" });
+      return;
+    }
+
+    setCargando(true);
+    setMensaje(null);
+
+    try {
+      const res = await api.verificarRegistro({
+        correo: correo.trim().toLowerCase(),
+        codigo: codigoVerificacion.trim(),
+      });
+
+      if (res.success) {
+        setMensaje({
+          texto: "¡Cuenta verificada y activada con éxito! Te hemos obsequiado un cupón de bienvenida. Redirigiendo...",
           tipo: "exito",
         });
         setTimeout(() => {
           if (onRegisterSuccess) onRegisterSuccess();
           else if (onSwitchToLogin) onSwitchToLogin();
-        }, 1200);
+        }, 1500);
       } else {
-        setMensaje({ texto: res.message || "Error al registrar la cuenta.", tipo: "error" });
+        setMensaje({ texto: res.message || "Código inválido o expirado.", tipo: "error" });
       }
     } catch (err: any) {
-      setMensaje({ texto: err.message || "Ocurrió un error al conectar con el servidor.", tipo: "error" });
+      setMensaje({ texto: err.message || "Error al verificar el código.", tipo: "error" });
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  const reenviarCodigo = async () => {
+    setCargando(true);
+    try {
+      const res = await api.reenviarCodigoRegistro(correo.trim().toLowerCase());
+      if (res.success) {
+        setMensaje({ texto: "¡Nuevo código enviado! Revisa tu bandeja de entrada o spam.", tipo: "exito" });
+      } else {
+        setMensaje({ texto: res.message || "No se pudo reenviar el código.", tipo: "error" });
+      }
+    } catch {
+      setMensaje({ texto: "Error al solicitar reenvío.", tipo: "error" });
     } finally {
       setCargando(false);
     }
@@ -173,13 +217,81 @@ function Registro({ onRegisterSuccess, onSwitchToLogin, onGoHome }: RegistroProp
               style={{ width: "72px", height: "72px" }}
             />
           </div>
-          <span className="fz-brand-pill-tag">Registro de Cliente</span>
-          <h2>Crear Cuenta</h2>
-          <p>Diligencia tus datos para registrarte en FutbolZone</p>
+          <span className="fz-brand-pill-tag">
+            {pasoVerificacion ? "Verificación por Correo" : "Registro de Cliente"}
+          </span>
+          <h2>{pasoVerificacion ? "Código de Activación" : "Crear Cuenta"}</h2>
+          <p>
+            {pasoVerificacion
+              ? `Ingresa el código enviado a ${correo}`
+              : "Diligencia tus datos para registrarte en FutbolZone"}
+          </p>
         </div>
 
         <div className="fz-floating-card-body">
-          <form onSubmit={manejarEnvio} className="fz-pro-form">
+          {pasoVerificacion ? (
+            /* ── FORMULARIO DE CÓDIGO DE VERIFICACIÓN ── */
+            <form onSubmit={manejarVerificarCodigo} className="fz-pro-form">
+              <div className="fz-pro-field" style={{ textAlign: "center" }}>
+                <label htmlFor="reg-codigo">Código de 6 dígitos</label>
+                <input
+                  id="reg-codigo"
+                  type="text"
+                  maxLength={6}
+                  value={codigoVerificacion}
+                  onChange={(e) => setCodigoVerificacion(e.target.value.replace(/\D/g, ""))}
+                  placeholder="Ej: 123456"
+                  style={{
+                    fontSize: "26px",
+                    fontWeight: "800",
+                    textAlign: "center",
+                    letterSpacing: "8px",
+                    padding: "14px",
+                    borderColor: "#10b981",
+                  }}
+                  required
+                />
+                <span className="fz-field-hint" style={{ marginTop: "8px", display: "block" }}>
+                  Revisa tu correo electrónico (también carpeta Spam o Correo no deseado).
+                </span>
+              </div>
+
+              {mensaje && (
+                <div className={`fz-pro-alert fz-alert-${mensaje.tipo}`} role="alert">
+                  <span className="fz-alert-icon">{mensaje.tipo === "exito" ? "✓" : "!"}</span>
+                  <span>{mensaje.texto}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="fz-btn-submit-gradient"
+                disabled={cargando || codigoVerificacion.length !== 6}
+                style={{ width: "100%", marginTop: "14px" }}
+              >
+                {cargando ? "Verificando..." : "Confirmar y Activar Cuenta ⚽"}
+              </button>
+
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: "16px" }}>
+                <button
+                  type="button"
+                  onClick={reenviarCodigo}
+                  disabled={cargando}
+                  style={{ background: "none", border: "none", color: "#10b981", fontWeight: "600", cursor: "pointer" }}
+                >
+                  ↻ Reenviar código
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPasoVerificacion(false)}
+                  style={{ background: "none", border: "none", color: "#64748b", cursor: "pointer" }}
+                >
+                  Corregir datos
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={manejarEnvio} className="fz-pro-form">
             {/* Fila 1: Nombre y Apellido */}
             <div className="fz-pro-row-2">
               <div className="fz-pro-field">
@@ -389,15 +501,16 @@ function Registro({ onRegisterSuccess, onSwitchToLogin, onGoHome }: RegistroProp
               {cargando ? (
                 <span className="fz-spinner-row">
                   <span className="fz-spinner"></span>
-                  <span>Creando tu cuenta...</span>
+                  <span>Enviando código de verificación...</span>
                 </span>
               ) : (
-                <span>Crear mi Cuenta Gratis ➔</span>
+                <span>Crear mi Cuenta y Recibir Código ➔</span>
               )}
             </button>
           </form>
+          )}
 
-          {onSwitchToLogin && (
+          {onSwitchToLogin && !pasoVerificacion && (
             <div className="fz-pro-card-footer">
               <p>
                 ¿Ya tienes una cuenta registrada?{" "}
