@@ -20,7 +20,8 @@ Cobertura por carpetas solicitadas:
 ====================================================================================
 """
 
-from datetime import date, datetime, time, timedelta
+import email as email_stdlib
+from datetime import date, datetime, time, timedelta, timezone
 import os
 import smtplib
 import sys
@@ -187,7 +188,10 @@ def db_session():
     finally:
         session.close()
         if is_sqlite:
-            conn.exec_driver_sql("ROLLBACK")
+            try:
+                conn.exec_driver_sql("ROLLBACK")
+            except OperationalError:
+                pass
         elif outer_tx is not None:
             outer_tx.rollback()
         conn.close()
@@ -293,7 +297,23 @@ def smtp_falso(monkeypatch):
             return (235, b"Auth OK")
 
         def sendmail(self, from_addr, to_addrs, msg):
-            enviados.append({"from": from_addr, "to": to_addrs, "msg": msg})
+            parsed = email_stdlib.message_from_string(msg)
+            cuerpos = []
+            if parsed.is_multipart():
+                for part in parsed.walk():
+                    payload = part.get_payload(decode=True)
+                    if payload:
+                        cuerpos.append(payload.decode("utf-8", errors="replace"))
+            else:
+                payload = parsed.get_payload(decode=True)
+                if payload:
+                    cuerpos.append(payload.decode("utf-8", errors="replace"))
+            enviados.append({
+                "from": from_addr,
+                "to": to_addrs,
+                "msg": msg,
+                "texto": "\n".join(cuerpos),
+            })
             return {}
 
     monkeypatch.setattr(smtplib, "SMTP", _FakeSMTP)
@@ -309,7 +329,7 @@ def _crear_usuario_prueba(db: Session, rol: RolUsuario = RolUsuario.cliente, act
         nombre="Test",
         apellido=f"User{sufijo}",
         nombre_completo=f"Test User{sufijo}",
-        email=f"test_{sufijo}@futbolzone.test",
+        email=f"test_{sufijo}@example.com",
         telefono="3000000000",
         password_hash=auth_utils.hash_password("Clave123*"),
         rol=rol,
@@ -469,7 +489,7 @@ def test_models_horario_empleado_y_resena(
         rating=4.5,
         comentario="Excelente césped sintético",
     )
-    email_emp = f"emp_{uuid.uuid4().hex[:6]}@futbolzone.test"
+    email_emp = f"emp_{uuid.uuid4().hex[:6]}@example.com"
     emp1 = EmpleadoModel(
         nombre="Luis",
         apellido="Mendoza",
@@ -490,10 +510,11 @@ def test_models_horario_empleado_y_resena(
         cargo=CargoEmpleado.seguridad,
         email=email_emp,
     )
+    sp = db_session.begin_nested()
     db_session.add(emp_dup)
     with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+        db_session.flush()
+    sp.rollback()
 
 
 # ------------------------------------------------------------------------------------
@@ -522,10 +543,11 @@ def test_models_calificaciones_constraints_y_relaciones(
         jugador_id=cliente_existente.id,
         estrellas=4,
     )
+    sp = db_session.begin_nested()
     db_session.add(c_dup)
     with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+        db_session.flush()
+    sp.rollback()
 
     reserva = _crear_reserva_prueba(db_session, cliente_existente.id, cancha_existente.id, dias_adelante=381)
     cs = CalificacionServicioModel(
@@ -577,13 +599,13 @@ def test_models_soporte_fidelizacion_cupones_y_comunicados(
     pin_row = PasswordResetPinModel(
         email=cliente_existente.email,
         pin="hash_pin_prueba",
-        expira_en=datetime.utcnow() + timedelta(minutes=15),
+        expira_en=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=15),
     )
     verif = VerificacionRegistroModel(
-        email=f"verif_{uuid.uuid4().hex[:6]}@futbolzone.test",
+        email=f"verif_{uuid.uuid4().hex[:6]}@example.com",
         codigo="hash_otp",
         datos_temporales='{"nombre":"Ana"}',
-        expira_en=datetime.utcnow() + timedelta(minutes=15),
+        expira_en=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=15),
     )
     mov = PuntosMovimientoModel(
         usuario_id=cliente_existente.id,
@@ -845,17 +867,17 @@ def test_utils_email_service_plantillas_y_envio(smtp_falso, monkeypatch):
 
     monkeypatch.setenv("SMTP_HOST", "smtp.test.local")
     monkeypatch.setenv("SMTP_PORT", "587")
-    monkeypatch.setenv("SMTP_USER", "bot@futbolzone.test")
+    monkeypatch.setenv("SMTP_USER", "bot@example.com")
     monkeypatch.setenv("SMTP_PASSWORD", "app-pass")
-    monkeypatch.setenv("EMAIL_FROM", "bot@futbolzone.test")
+    monkeypatch.setenv("EMAIL_FROM", "bot@example.com")
 
     enviado, detalle = email_service.enviar_email_detallado(
-        "destino@futbolzone.test", "Asunto Test", "<p>Hola</p>", "Hola"
+        "destino@example.com", "Asunto Test", "<p>Hola</p>", "Hola"
     )
     assert enviado is True
     assert detalle == "OK"
     assert len(smtp_falso) == 1
-    assert smtp_falso[0]["to"] == ["destino@futbolzone.test"]
+    assert smtp_falso[0]["to"] == ["destino@example.com"]
 
     class _AuthFailSMTP:
         def __init__(self, *args, **kwargs):
@@ -876,7 +898,7 @@ def test_utils_email_service_plantillas_y_envio(smtp_falso, monkeypatch):
     monkeypatch.setattr(smtplib, "SMTP", _AuthFailSMTP)
     monkeypatch.setattr(smtplib, "SMTP_SSL", _AuthFailSMTP)
     enviado_fail, detalle_fail = email_service.enviar_email_detallado(
-        "destino@futbolzone.test", "Asunto Fail", "<p>Hola</p>"
+        "destino@example.com", "Asunto Fail", "<p>Hola</p>"
     )
     assert enviado_fail is False
     assert "autenticación SMTP" in detalle_fail
@@ -919,7 +941,7 @@ def test_utils_realtime_manager_segmentacion():
 # ------------------------------------------------------------------------------------
 def test_controller_usuario_flujo_completo(db_session: Session):
     suf = uuid.uuid4().hex[:6]
-    email_nuevo = f"nuevo_{suf}@futbolzone.test"
+    email_nuevo = f"nuevo_{suf}@example.com"
 
     res_create = usuario_controller.create_usuario(
         UsuarioSchema(
@@ -1244,7 +1266,7 @@ def test_controller_horario_crud(db_session: Session, cancha_existente: CanchaMo
 # Resultado esperado: Operaciones CRUD exitosas y bloqueo de correo duplicado.
 # ------------------------------------------------------------------------------------
 def test_controller_empleado_crud(db_session: Session):
-    email_emp = f"coach_{uuid.uuid4().hex[:6]}@futbolzone.test"
+    email_emp = f"coach_{uuid.uuid4().hex[:6]}@example.com"
     creado = empleado_controller.create_empleado(
         EmpleadoSchema(
             nombre="Laura",
@@ -1329,15 +1351,15 @@ def test_controller_resena_crear_y_listar(
 def test_controller_password_reset_flujo_completo(db_session: Session, smtp_falso, monkeypatch):
     monkeypatch.setenv("SMTP_HOST", "smtp.test.local")
     monkeypatch.setenv("SMTP_PORT", "587")
-    monkeypatch.setenv("SMTP_USER", "bot@futbolzone.test")
+    monkeypatch.setenv("SMTP_USER", "bot@example.com")
     monkeypatch.setenv("SMTP_PASSWORD", "app-pass")
-    monkeypatch.setenv("EMAIL_FROM", "bot@futbolzone.test")
+    monkeypatch.setenv("EMAIL_FROM", "bot@example.com")
 
     usuario = _crear_usuario_prueba(db_session)
 
     # Correo inexistente
     no_existe = password_reset_controller.solicitar_pin(
-        SolicitarPinSchema(email="no_existe_999@futbolzone.test"), db_session
+        SolicitarPinSchema(email="no_existe_999@example.com"), db_session
     )
     assert no_existe["success"] is False
 
@@ -1347,7 +1369,7 @@ def test_controller_password_reset_flujo_completo(db_session: Session, smtp_fals
     assert len(smtp_falso) == 1
 
     import re
-    m = re.search(r">>>\s*(\d{6})\s*<<<", smtp_falso[0]["msg"])
+    m = re.search(r">>>\s*(\d{6})\s*<<<", smtp_falso[0]["texto"])
     assert m is not None
     pin_real = m.group(1)
 
@@ -1572,7 +1594,7 @@ def test_routes_usuario(
     admin_existente: UsuarioModel,
 ):
     suf = uuid.uuid4().hex[:6]
-    email = f"ruta_u_{suf}@futbolzone.test"
+    email = f"ruta_u_{suf}@example.com"
 
     r_reg = client.post(
         "/api/usuarios/registro",
@@ -1778,7 +1800,7 @@ def test_routes_horario_empleado_y_reporte(
     assert client.get("/api/empleados/", headers=headers_admin).status_code == 200
     r_e = client.post(
         "/api/empleados/",
-        json={"nombre": "Jorge", "apellido": "Vega", "cargo": "Mantenimiento", "email": f"emp_{uuid.uuid4().hex[:6]}@fz.test"},
+        json={"nombre": "Jorge", "apellido": "Vega", "cargo": "Mantenimiento", "email": f"emp_{uuid.uuid4().hex[:6]}@example.com"},
         headers=headers_admin,
     )
     assert r_e.status_code == 200
@@ -1821,16 +1843,16 @@ def test_routes_resena_y_password_reset(
 
     monkeypatch.setenv("SMTP_HOST", "smtp.test.local")
     monkeypatch.setenv("SMTP_PORT", "587")
-    monkeypatch.setenv("SMTP_USER", "bot@futbolzone.test")
+    monkeypatch.setenv("SMTP_USER", "bot@example.com")
     monkeypatch.setenv("SMTP_PASSWORD", "app-pass")
-    monkeypatch.setenv("EMAIL_FROM", "bot@futbolzone.test")
+    monkeypatch.setenv("EMAIL_FROM", "bot@example.com")
 
     usuario = _crear_usuario_prueba(db_session)
     r_sol = client.post("/api/auth/recuperar-password/solicitar-pin", json={"email": usuario.email})
     assert r_sol.status_code == 200 and r_sol.json()["success"] is True
 
     import re
-    pin = re.search(r">>>\s*(\d{6})\s*<<<", smtp_falso[0]["msg"]).group(1)
+    pin = re.search(r">>>\s*(\d{6})\s*<<<", smtp_falso[0]["texto"]).group(1)
     assert client.post(
         "/api/auth/recuperar-password/verificar-pin", json={"email": usuario.email, "pin": pin}
     ).json()["success"] is True
@@ -1895,11 +1917,11 @@ def test_routes_fidelizacion_registro_cupones_y_notificaciones(
 ):
     monkeypatch.setenv("SMTP_HOST", "smtp.test.local")
     monkeypatch.setenv("SMTP_PORT", "587")
-    monkeypatch.setenv("SMTP_USER", "bot@futbolzone.test")
+    monkeypatch.setenv("SMTP_USER", "bot@example.com")
     monkeypatch.setenv("SMTP_PASSWORD", "app-pass")
-    monkeypatch.setenv("EMAIL_FROM", "bot@futbolzone.test")
+    monkeypatch.setenv("EMAIL_FROM", "bot@example.com")
 
-    email_otp = f"otp_{uuid.uuid4().hex[:6]}@futbolzone.test"
+    email_otp = f"otp_{uuid.uuid4().hex[:6]}@example.com"
     r_ini = client.post(
         "/api/fidelizacion/registro/iniciar",
         json={"nombre": "Sofia", "apellido": "Cruz", "correo": email_otp, "password": "Password123*"},
@@ -1907,7 +1929,7 @@ def test_routes_fidelizacion_registro_cupones_y_notificaciones(
     assert r_ini.status_code == 200 and r_ini.json()["success"] is True
 
     import re
-    codigo = re.search(r">(\d{6})<", smtp_falso[0]["msg"]).group(1)
+    codigo = re.search(r">(\d{6})<", smtp_falso[0]["texto"]).group(1)
 
     r_ver = client.post("/api/fidelizacion/registro/verificar", json={"correo": email_otp, "codigo": codigo})
     assert r_ver.status_code == 200 and r_ver.json()["success"] is True
@@ -1987,14 +2009,27 @@ def test_routes_chatbot_notificaciones_y_comunicados(
 # evento inicial 'connected' y desuscripción limpia al cerrar el stream SSE.
 # Resultado esperado: Stream emite evento inicial con token válido/inválido sin fugas.
 # ------------------------------------------------------------------------------------
-def test_routes_evento_sse_stream(admin_existente: UsuarioModel):
+def test_routes_evento_sse_stream(client: TestClient, admin_existente: UsuarioModel):
     import asyncio
 
-    rutas = {getattr(r, "path", None) for r in app_main.app.routes}
-    assert "/api/eventos/stream" in rutas
+    paths = app_main.app.openapi().get("paths", {})
+    assert "/api/eventos/stream" in paths
+    assert "get" in paths["/api/eventos/stream"]
 
     token = auth_utils.crear_token({"sub": admin_existente.id, "rol": "admin", "nombre": admin_existente.nombre})
 
+    # Prueba HTTP real del endpoint SSE leyendo el evento inicial 'connected' y cerrando el stream
+    with client.stream("GET", f"/api/eventos/stream?token={token}") as resp:
+        assert resp.status_code == 200
+        assert resp.headers.get("content-type", "").startswith("text/event-stream")
+        lineas = []
+        for linea in resp.iter_lines():
+            lineas.append(linea)
+            if linea.startswith("data:"):
+                break
+        assert any("event: connected" in l for l in lineas)
+
+    # Prueba de suscripción y desuscripción limpia en realtime_manager (token válido e inválido)
     async def _verificar_stream():
         antes = len(realtime_manager._subscribers)
         resp = await stream_eventos(token=token)
@@ -2006,7 +2041,6 @@ def test_routes_evento_sse_stream(admin_existente: UsuarioModel):
         await resp.body_iterator.aclose()
         assert len(realtime_manager._subscribers) == antes
 
-        # Token inválido degrada de forma segura sin romper el stream
         resp_inv = await stream_eventos(token="jwt.invalido")
         primer_inv = await asyncio.wait_for(resp_inv.body_iterator.__anext__(), timeout=2.0)
         assert "event: connected" in primer_inv
@@ -2038,7 +2072,7 @@ def test_services_rag_y_live_context_integracion_bd(
     cliente_existente: UsuarioModel,
     cancha_existente: CanchaModel,
 ):
-    servicio = FutbolZoneRAGService() if False else rag_service
+    servicio = rag_service
     salud = servicio.get_health()
     assert salud["status"] == "ready"
     assert salud["chunks_indexed"] > 0

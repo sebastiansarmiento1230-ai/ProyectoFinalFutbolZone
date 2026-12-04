@@ -1,0 +1,343 @@
+{
+  "fingerprint": "e9a223ea31217f2fc47de73cad1b78a22f143d06e625c6571053ee00fecac688",
+  "provider": "local",
+  "dimension": 47,
+  "chunks": [
+    {
+      "chunk_id": "README.md::s0_c0",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "⚽ FutbolZone — Documentación Integral del Proyecto (SENA ADSO III)",
+      "text": "# ⚽ FutbolZone — Documentación Integral del Proyecto (SENA ADSO III)\n\n**Sistema Integral de Gestión y Reserva de Canchas Sintéticas, Torneos y Administración Deportiva**\n*Proyecto Formativo para el programa de Análisis y Desarrollo de Software (ADSO) — SENA 2026.*\n\n---"
+    },
+    {
+      "chunk_id": "README.md::s1_c0",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📊 1. Estado y Porcentaje de Desarrollo del Proyecto",
+      "text": "## 📊 1. Estado y Porcentaje de Desarrollo del Proyecto\n\nEl proyecto se encuentra en un **98% de desarrollo funcional y productivo**, contando con todos sus módulos centrales completamente implementados, probados e integrados entre Frontend (React + Vite) y Backend (FastAPI + SQLite/MySQL):"
+    },
+    {
+      "chunk_id": "README.md::s1_c1",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📊 1. Estado y Porcentaje de Desarrollo del Proyecto",
+      "text": "📊 1. Estado y Porcentaje de Desarrollo del Proyecto\nles completamente implementados, probados e integrados entre Frontend (React + Vite) y Backend (FastAPI + SQLite/MySQL):\n\n```\n╔══════════════════════════════════════════════════════════════════════╦════════════╗\n║ Módulo del Sistema                                                   ║ Estado     ║\n╠══════════════════════════════════════════════════════════════════════╬════════════╣\n║ 1. Autenticación, JWT, Roles y Recuperación con PIN Gmail SMTP       ║   100% 🟢  ║\n║ 2. Catálogo de Canchas, Filtros y Disponibilidad en Tiempo Real      ║   100% 🟢  ║\n║ 3. Motor de Reservas, Agendamiento y Control de Solapamiento         ║   100% 🟢  ║\n║ 4. Torneos Deportivos, Categorías y Control de Inscripciones         ║    90% 🟢  ║\n║ 5. Dashboard Administrativo, Métricas KPI y Reportes Excel           ║    95% 🟢  ║\n║ 6. UI/UX: Dock 3 Botones (Tema ☀️/🌙, PC 💻 y Celular 📱)          ║   100% 🟢  ║\n║ 7. Base de Datos Relacional SQLite Nativa + Fallback MySQL           ║   100% 🟢  ║\n╠══════════════════════════════════════════════════════════════════════╬════════════╣\n║ 🎯 PROMEDIO TOTAL DE DESARROLLO DEL PROYECTO                        ║    98% 🚀  ║\n╚══════════════════════════════════════════════════════════════════════╩════════════╝\n```"
+    },
+    {
+      "chunk_id": "README.md::s1_c2",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📊 1. Estado y Porcentaje de Desarrollo del Proyecto",
+      "text": "📊 1. Estado y Porcentaje de Desarrollo del Proyecto\n║    98% 🚀  ║\n╚══════════════════════════════════════════════════════════════════════╩════════════╝\n```\n\n---"
+    },
+    {
+      "chunk_id": "README.md::s2_c0",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📁 2. Estructura del Repositorio",
+      "text": "## 📁 2. Estructura del Repositorio"
+    },
+    {
+      "chunk_id": "README.md::s2_c1",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📁 2. Estructura del Repositorio",
+      "text": "📁 2. Estructura del Repositorio\n## 📁 2. Estructura del Repositorio\n\n```text\nFutbolZone-ADSO/\n├── backend/                             ← Backend API REST (FastAPI + SQLAlchemy + SQLite/MySQL)\n│   ├── app/\n│   │   ├── config/database.py           ← Motor de base de datos SQLite nativo / MySQL\n│   │   ├── controllers/                 ← Controladores de negocio (Auth, Canchas, Reservas, etc.)\n│   │   ├── models/                      ← Modelos ORM (Usuarios, Canchas, Reservas, Torneos, Empleados)\n│   │   ├── routes/                      ← Endpoints de la API REST\n│   │   ├── schemas/                     ← Validaciones Pydantic\n│   │   └── utils/                       ← Seguridad (Bcrypt/JWT) y Servicio SMTP de Correo Real\n│   ├── futbolzone.db                    ← Base de datos SQLite principal\n│   ├── .env                             ← Configuración SMTP de Gmail y seguridad\n│   └── main.py                          ← Servidor Uvicorn / FastAPI\n├── frontend/                            ← Frontend Web SPA (React 18 + Vite + TypeScript)\n│   ├── src/\n│   │   ├── components/\n│   │   │   ├── Canchas.tsx              ← Catálogo y filtros rápidos\n│   │   │   ├── DashboardAdmin.tsx       ← Panel con métricas y exportación Excel\n│   │   │   ├── DashboardCliente.tsx     ← Historial de reservas y cancelaciones\n│   │   │   ├── Navegacion.tsx           ← Barra de navegación limpia\n│   │   │   ├── RecuperarPasswordModal.tsx← Modal de recuperación con PIN y Gmail\n│   │   │   ├── ReservaModal.tsx         ← Agendamiento en tiempo real\n│   │   │   ├── ThemeJoystick.tsx        ← Dock lateral de 3 botones (Tema / PC / Móvil)\n│   │   │   └── Torneos.tsx              ← Torneos e inscripciones\n│   │   ├── services/api.ts              ← Conexión HTTP con Axios/Fetch\n│   │   ├── App.tsx                      ← Ruteo y simulación móvil interactiva\n│   │   └── main.tsx\n├── docs/                                ← Carpeta de documentación técnica\n│   └── Backlog_FutbolZone_Navegable.xlsx← Matriz Excel de 38 Historias de Usuario\n├── Backlog_FutbolZone_Navegable.xlsx    ← Matriz oficial en Excel navegable\n├── HISTORIAS_DE_USUARIO.md              ← Documento formal de HU y Criterios Gherkin\n└── README.md                            ← Guía técnica y documentación principal\n```"
+    },
+    {
+      "chunk_id": "README.md::s2_c2",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📁 2. Estructura del Repositorio",
+      "text": "📁 2. Estructura del Repositorio\no formal de HU y Criterios Gherkin\n└── README.md                            ← Guía técnica y documentación principal\n```\n\n---"
+    },
+    {
+      "chunk_id": "README.md::s3_c0",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📋 3. Matriz de Historias de Usuario (HU) y Criterios de Aceptación",
+      "text": "## 📋 3. Matriz de Historias de Usuario (HU) y Criterios de Aceptación\n\nEl proyecto cuenta con una especificación de **38 Historias de Usuario** documentadas en `Backlog_FutbolZone_Navegable.xlsx` y detalladas en `HISTORIAS_DE_USUARIO.md`:"
+    },
+    {
+      "chunk_id": "README.md::s4_c0",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📌 Resumen de Historias de Usuario Principales:",
+      "text": "### 📌 Resumen de Historias de Usuario Principales:"
+    },
+    {
+      "chunk_id": "README.md::s4_c1",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📌 Resumen de Historias de Usuario Principales:",
+      "text": "📌 Resumen de Historias de Usuario Principales:\n### 📌 Resumen de Historias de Usuario Principales:\n\n| ID | Historia de Usuario | Rol | Módulo | Estado | Puntos | Criterio Clave |\n|---|---|---|---|---|---|---|\n| **HU-01** | Registro de Nuevos Clientes | Visitante | Auth | ✅ Listo | 5 | Contraseña encriptada, validación de correo único y asignación de rol `cliente`. |\n| **HU-02** | Inicio de Sesión con JWT | Todos | Auth | ✅ Listo | 5 | Token JWT de 120 min, persistencia en `localStorage` y redirección por rol. |\n| **HU-03** | Recuperación de Clave con PIN Gmail | Todos | Seguridad | ✅ Listo | 8 | PIN de 6 dígitos con vigencia de 15 min enviado a Gmail real vía SMTP TLS 587. |\n| **HU-04** | Catálogo y Filtro de Canchas | Todos | Canchas | ✅ Listo | 3 | Deduplicación estricta, filtros por categoría (F5, F7, F11) y precios en COP ($). |\n| **HU-05** | Disponibilidad en Tiempo Real | Cliente | Agendamiento | ✅ Listo | 5 | Bloqueo de fechas pasadas y consulta dinámica de horarios libres vs ocupados. |\n| **HU-06** | Creación y Confirmación de Reserva | Cliente | Reservas | ✅ Listo | 8 | Prevención de solapamiento de horarios y cálculo automático del valor total. |\n| **HU-07** | Historial y Cancelación de Reservas | Cliente | Reservas | ✅ Listo | 5 | Vista en \"Mis Reservas\", badges de estado y liberación inmediata al cancelar. |\n| **HU-08** | Inscripción a Torneos Deportivos | Cliente | Torneos | ✅ Listo | 5 | Control de cupos máximos (`max_equipos`) y premios por categoría. |\n| **HU-09** | Dashboard con Métricas y Reportes | Admin | Administración | ✅ Listo | 8 | KPIs de ingresos y ocupación, con exportación de datos a Excel (`.xlsx`). |\n| **HU-10** | Gestión de Empleados de la Sede | Admin | Personal | ✅ Listo | 5 | CRUD de empleados con cargos (Coordinador, Mantenimiento, Seguridad, etc.). |\n| **HU-11** | Dock 3 Botones (Tema y Vista Celular) | Todos | UI / UX | ✅ Listo | 5 | Botones de Tema ☀️/🌙, Vista PC 💻 y marco de Celular interactivo 📱. |"
+    },
+    {
+      "chunk_id": "README.md::s4_c2",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "📌 Resumen de Historias de Usuario Principales:",
+      "text": "📌 Resumen de Historias de Usuario Principales:\ny Vista Celular) | Todos | UI / UX | ✅ Listo | 5 | Botones de Tema ☀️/🌙, Vista PC 💻 y marco de Celular interactivo 📱. |\n\n---"
+    },
+    {
+      "chunk_id": "README.md::s5_c0",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "🚀 4. Puesta en Marcha Rápida (Ejecución)",
+      "text": "## 🚀 4. Puesta en Marcha Rápida (Ejecución)"
+    },
+    {
+      "chunk_id": "README.md::s6_c0",
+      "source": "README.md",
+      "category": "documentacion_proyecto",
+      "section_title": "🌟 Opción 1: Inicio en 2 Terminales",
+      "text": "### 🌟 Opción 1: Inicio en 2 Terminales\n\n#### 📌 Terminal 1 — Backend (FastAPI + SQLite):\n```bash\ncd backend\npython main.py\n```\n> Servidor disponible en: `http://localhost:5000` (Documentación Swagger: `http://localhost:5000/docs`).\n\n#### 📌 Terminal 2 — Frontend (React + Vite):\n```bash\ncd frontend\nnpm run dev\n```\n> Aplicación web disponible en: `http://localhost:5173`.\n\n---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s0_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "MANUAL DE INSTALACIÓN Y DESPLIEGUE TÉCNICO — FUTBOLZONE",
+      "text": "# MANUAL DE INSTALACIÓN Y DESPLIEGUE TÉCNICO — FUTBOLZONE\n\n---\n\n**PROYECTO FINAL FORMATIVO:** Plataforma Web Integral para la Gestión, Agendamiento, Control y Fidelización de Canchas Sintéticas Deportivas\n**SISTEMA:** FutbolZone Full-Stack\n**PROGRAMA DE FORMACIÓN:** Análisis y Desarrollo de Software (ADSO)\n**INSTITUCIÓN:** Servicio Nacional de Aprendizaje — SENA\n**FECHA DE ELABORACIÓN:** Noviembre de 2026\n**VERSIÓN:** 2.0.0 Oficial de Producción\n\n---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s1_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "1. INTRODUCCIÓN",
+      "text": "## 1. INTRODUCCIÓN\n\n**FutbolZone** es un ecosistema tecnológico web full-stack diseñado para modernizar y automatizar de extremo a extremo la reserva, liquidación, control de horarios y fidelización de complejos deportivos de canchas sintéticas (Fútbol 5, Fútbol 7 y Fútbol 11)."
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s2_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Problema que soluciona:",
+      "text": "### Problema que soluciona:\nTradicionalmente, la administración de complejos deportivos sufre de pérdidas de reservas, horarios duplicados, falta de trazabilidad en métodos de pago digitales (Nequi, Daviplata, Tarjetas), ausencia de historial de clientes y dependencia de libretas físicas o chats desorganizados."
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s2_c1",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Problema que soluciona:",
+      "text": "Problema que soluciona:\nNequi, Daviplata, Tarjetas), ausencia de historial de clientes y dependencia de libretas físicas o chats desorganizados.\n\nFutbolZone resuelve estas problemáticas brindando:\n1. **Control de concurrencia y validación de horarios:** Impide que dos clientes reserven la misma cancha en franjas incompatibles.\n2. **Directorio automático de clientes:** Cada usuario que se registra queda sincronizado en la base de datos y visible para la administración con su historial de reservas, teléfono y estado.\n3. **Persistencia garantizada:** Arquitectura dual compatible con SQLite para desarrollo local y PostgreSQL administrado en la nube para despliegues públicos en Vercel, evitando la pérdida de registros.\n4. **Fidelización y cupones:** Sistema de 5 firmas en canchas elegibles (Central y Norte), acumulación de puntos por reservas completadas y validación estricta de cupones de descuento.\n5. **Simulación de pasarelas de pago:** Pantallas interactivas y seguras para Nequi, Daviplata, Tarjetas y Pago en Recepción."
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s2_c2",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Problema que soluciona:",
+      "text": "Problema que soluciona:\nSimulación de pasarelas de pago:** Pantallas interactivas y seguras para Nequi, Daviplata, Tarjetas y Pago en Recepción.\n\n---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s3_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "2. REQUISITOS PREVIOS DEL SISTEMA",
+      "text": "## 2. REQUISITOS PREVIOS DEL SISTEMA"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s4_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Sistemas Operativos Compatibles",
+      "text": "### Sistemas Operativos Compatibles\n- Windows 10 / 11 (64 bits).\n- Distribuciones Linux (Ubuntu 20.04+, Debian 11+, Fedora).\n- macOS Monterey 12.0 en adelante."
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s5_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Herramientas y Lenguajes Requeridos",
+      "text": "### Herramientas y Lenguajes Requeridos\n| Herramienta / Software | Versión Recomendada | Propósito en el Proyecto |\n|---|---|---|\n| **Node.js** | v20.x o v24.x LTS | Entorno de ejecución para Frontend (Vite + React) y herramientas de migración |\n| **npm** | v10.x o superior | Gestor de paquetes y dependencias JavaScript / TypeScript |\n| **Python** | v3.11.x o v3.12.x | Intérprete para la API del Backend (FastAPI + Uvicorn) |\n| **Git** | v2.40+ | Control de versiones y despliegue continuo con GitHub |\n| **Navegador Web** | Chrome, Edge, Firefox, Safari | Renderizado de interfaz de usuario y pruebas de usuario |\n\n---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s6_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "3. INSTALACIÓN DEL ENTORNO DE DESARROLLO",
+      "text": "## 3. INSTALACIÓN DEL ENTORNO DE DESARROLLO"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s7_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "3.1. Instalación de Node.js",
+      "text": "### 3.1. Instalación de Node.js\n1. Descargue el instalador LTS desde el sitio oficial: `https://nodejs.org/`.\n2. Ejecute el instalador marcando la casilla de verificación para incluir `npm`.\n3. Verifique en su terminal o consola:\n   ```bash\n   node -v\n   npm -v\n   ```"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s8_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "3.2. Instalación de Python",
+      "text": "### 3.2. Instalación de Python\n1. Descargue el instalador desde `https://www.python.org/downloads/`.\n2. **IMPORTANTE:** Durante la instalación en Windows, marque la casilla **\"Add python.exe to PATH\"**.\n3. Verifique la versión instalada:\n   ```bash\n   python --version\n   ```\n\n---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s9_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "4. DESCARGA Y ESTRUCTURA DEL PROYECTO",
+      "text": "## 4. DESCARGA Y ESTRUCTURA DEL PROYECTO"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s10_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "4.1. Clonación del Repositorio",
+      "text": "### 4.1. Clonación del Repositorio\nAbra una terminal en la carpeta donde desea alojar el proyecto y ejecute:\n```bash\ngit clone https://github.com/sebastiansarmiento1230-ai/ProyectoFinalFutbolZone.git FutbolZone-ADSO\ncd FutbolZone-ADSO\n```"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s11_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "4.2. Estructura de Directorios Principal",
+      "text": "4.2. Estructura de Directorios Principal\n### 4.2. Estructura de Directorios Principal\n```text\nFutbolZone-ADSO/\n│\n├── backend/                  # Servidor de API RESTful en FastAPI\n│   ├── app/\n│   │   ├── config/           # Configuración de base de datos dual (SQLite / PostgreSQL)\n│   │   ├── controllers/      # Lógica de negocio (usuarios, reservas, canchas, pagos)\n│   │   ├── models/           # Modelos relacionales ORM (SQLAlchemy)\n│   │   ├── routes/           # Endpoints HTTP (REST)\n│   │   ├── schemas/          # Validaciones de entrada y salida (Pydantic)\n│   │   └── utils/            # Utilidades de seguridad, hashing, tokens JWT y email\n│   ├── futbolzone.db         # Base de datos SQLite local (desarrollo)\n│   ├── main.py               # Punto de entrada del servidor Fa"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s11_c1",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "4.2. Estructura de Directorios Principal",
+      "text": "4.2. Estructura de Directorios Principal\nne.db         # Base de datos SQLite local (desarrollo)\n│   ├── main.py               # Punto de entrada del servidor FastAPI (puerto 5000)\n│   └── requirements.txt      # Librerías de Python\n│\n├── frontend/                 # Aplicación de Usuario en React + Vite + TypeScript\n│   ├── src/\n│   │   ├── components/       # Vistas y componentes (Admin, Cliente, Reservas, Mapas)\n│   │   ├── services/         # Cliente HTTP API y persistencia\n│   │   └── data/             # Catálogos de productos por cancha\n│   ├── package.json          # Dependencias y scripts de compilación Vite\n│   └── vite.config.ts        # Configuración de empaquetado y proxy local\n│\n├── docs/                     # Documentación técnica académica SENA\n│   ├── Manual_Instala"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s11_c2",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "4.2. Estructura de Directorios Principal",
+      "text": "4.2. Estructura de Directorios Principal\nempaquetado y proxy local\n│\n├── docs/                     # Documentación técnica académica SENA\n│   ├── Manual_Instalacion_FutbolZone.md\n│   └── Backlog_FutbolZone_Navegable.xlsx\n│\n├── iniciar_proyecto.bat      # Script automatizado de encendido local para Windows\n├── detener_proyecto.bat      # Script para liberar puertos y apagar servicios\n└── vercel.json               # Configuración multi-servicio para despliegue en Vercel\n```"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s11_c3",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "4.2. Estructura de Directorios Principal",
+      "text": "---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s12_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "================================================",
+      "text": "# ================================================"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s13_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "CONFIGURACIÓN FUTBOLZONE - ENTORNO LOCAL Y NUBE",
+      "text": "# CONFIGURACIÓN FUTBOLZONE - ENTORNO LOCAL Y NUBE"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s14_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "================================================",
+      "text": "# ================================================"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s15_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Entorno de base de datos (Si está vacía, el sistema usa SQLite futbolzone.db)",
+      "text": "# Entorno de base de datos (Si está vacía, el sistema usa SQLite futbolzone.db)"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s16_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Para producción en la nube (Neon / Supabase), configure su URL PostgreSQL:",
+      "text": "# Para producción en la nube (Neon / Supabase), configure su URL PostgreSQL:"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s17_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Llave criptográfica para firmas de tokens JWT",
+      "text": "# Llave criptográfica para firmas de tokens JWT\nALGORITHM=HS256\nACCESS_TOKEN_EXPIRE_MINUTES=1440"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s18_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "URL de origen para CORS",
+      "text": "# URL de origen para CORS\nFRONTEND_URL=http://localhost:5173"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s19_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Servicio de Correo SMTP para Códigos de Verificación y Recuperación",
+      "text": "# Servicio de Correo SMTP para Códigos de Verificación y Recuperación\nSMTP_HOST=smtp.gmail.com\nSMTP_PORT=587\nSMTP_USER=tu_correo_gmail@gmail.com\nSMTP_FROM=tu_correo_gmail@gmail.com\nSMTP_FROM_NAME=FutbolZone Oficial\nSMTP_TLS=true\nSMTP_SSL=false\n```\n\n---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s20_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "6.1. Backend (Python)",
+      "text": "### 6.1. Backend (Python)\nAbra una consola en la raíz del proyecto y ejecute:\n```bash\ncd backend\npython -m pip install --upgrade pip\npip install -r requirements.txt\ncd ..\n```"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s21_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "6.2. Frontend (Node.js & Vite)",
+      "text": "### 6.2. Frontend (Node.js & Vite)\nAbra otra consola o navegue a la carpeta frontend:\n```bash\ncd frontend\nnpm install\ncd ..\n```\n\n---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s22_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "7. EJECUCIÓN Y PRUEBA EN ENTORNO LOCAL",
+      "text": "## 7. EJECUCIÓN Y PRUEBA EN ENTORNO LOCAL"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s23_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Método 1: Lanzador Automatizado (Recomendado para Windows)",
+      "text": "### Método 1: Lanzador Automatizado (Recomendado para Windows)\nHaga doble clic sobre el archivo ejecutable:\n```text\niniciar_proyecto.bat\n```\nEste archivo batch:\n1. Inicia el servidor backend en `http://localhost:5000` con recarga automática.\n2. Inicia el servidor de desarrollo frontend en `http://localhost:5173`.\n3. Abre automáticamente su navegador web predeterminado en la dirección de la plataforma."
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s24_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "Método 2: Lanzamiento Manual por Terminales",
+      "text": "### Método 2: Lanzamiento Manual por Terminales\n- **Terminal 1 (Backend):**\n  ```bash\n  cd backend\n  python main.py\n  ```\n- **Terminal 2 (Frontend):**\n  ```bash\n  cd frontend\n  npm run dev\n  ```\n\n---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s25_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "9. CONFIGURACIÓN DEL DESPLIEGUE EN VERCEL Y GITHUB",
+      "text": "## 9. CONFIGURACIÓN DEL DESPLIEGUE EN VERCEL Y GITHUB"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s26_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "9.1. ¿Cómo actualizar el código en GitHub?",
+      "text": "### 9.1. ¿Cómo actualizar el código en GitHub?\nCada vez que realice mejoras:\n```bash\ngit add .\ngit commit -m \"Mejoras de persistencia, fidelizacion y documentacion ADSO\"\ngit push origin main\n```"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s27_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "9.2. Configuración de Base de Datos Persistente en Producción",
+      "text": "### 9.2. Configuración de Base de Datos Persistente en Producción\nPara que los clientes registrados desde internet permanezcan guardados de por vida sin ser borrados por Vercel:\n1. Cree una base de datos gratuita de **PostgreSQL** en [Neon.tech](https://neon.tech) o [Supabase.com](https://supabase.com).\n3. Vaya a su proyecto en el panel de **Vercel** (`Settings -> Environment Variables`).\n4. Agregue una variable llamada `DATABASE_URL` con el valor de la cadena PostgreSQL.\n5. Vercel redesplegará el proyecto y desde ese momento, todos los registros de usuarios, cupones y reservas se guardarán de forma permanente e independiente del código subido a GitHub.\n\n---"
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s28_c0",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "10. SOLUCIÓN DE PROBLEMAS FRECUENTES",
+      "text": "## 10. SOLUCIÓN DE PROBLEMAS FRECUENTES\n\n1. **Error: \"El puerto 5000 ya está en uso\":**\n   Ejecute el archivo `detener_proyecto.bat` en la raíz del proyecto para liberar los puertos ocupados por procesos anteriores de Python o Vite.\n2. **Error al enviar el código al correo electrónico:**\n   El sistema está diseñado de forma tolerante a fallos: si la conexión SMTP de Google falla o no tiene internet, el backend registra el proceso y permite continuar la verificación en entornos de prueba.\n3. **El navegador muestra pantalla en blanco o error de CORS:**\n   Verifique que el backend esté encendido en el puerto 5000 antes de interactuar con el frontend."
+    },
+    {
+      "chunk_id": "Manual_Instalacion_FutbolZone.md::s28_c1",
+      "source": "Manual_Instalacion_FutbolZone.md",
+      "category": "manual_tecnico",
+      "section_title": "10. SOLUCIÓN DE PROBLEMAS FRECUENTES",
+      "text": "10. SOLUCIÓN DE PROBLEMAS FRECUENTES\nco o error de CORS:**\n   Verifique que el backend esté encendido en el puerto 5000 antes de interactuar con el frontend.\n\n---\n**FUTBOLZONE — SENA ADSO 2026**\n*Documento elaborado conforme a los estándares formativos de calidad de software del Centro de Formación.*"
+    }
+  ]
+}
