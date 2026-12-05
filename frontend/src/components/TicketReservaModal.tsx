@@ -7,14 +7,11 @@ interface TicketReservaModalProps {
   onClose: () => void;
 }
 
-// Generador de Matriz QR en SVG vectorial nítido (conservado 100% funcional)
 function GeneradorQRSVG({ valor, size = 115 }: { valor: string; size?: number }) {
   const celdas = useMemo(() => {
-    // Generación de matriz determinística basada en el texto (21x21 estándar)
     const n = 21;
     const grid: boolean[][] = Array.from({ length: n }, () => Array(n).fill(false));
 
-    // Patrones de esquina (Position Detection Patterns)
     const ponerPatron = (r: number, c: number) => {
       for (let i = 0; i < 7; i++) {
         for (let j = 0; j < 7; j++) {
@@ -32,17 +29,15 @@ function GeneradorQRSVG({ valor, size = 115 }: { valor: string; size?: number })
     ponerPatron(0, n - 7);
     ponerPatron(n - 7, 0);
 
-    // Timing patterns
     for (let i = 8; i < n - 8; i++) {
       grid[6][i] = i % 2 === 0;
       grid[i][6] = i % 2 === 0;
     }
 
-    // Datos basados en hash determinístico del contenido
     let hash = 0;
     for (let i = 0; i < valor.length; i++) {
       hash = (hash << 5) - hash + valor.charCodeAt(i);
-      hash |= 0;
+      hash = Math.trunc(hash);
     }
 
     for (let r = 0; r < n; r++) {
@@ -91,7 +86,6 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
     window.print();
   };
 
-  // Extracción de metadatos estructurados de productos y parqueadero
   const metadata = useMemo(() => {
     if (!reserva?.notas) return null;
     const match = reserva.notas.match(/\[FZ_METADATA\](.*?)\[\/FZ_METADATA\]/);
@@ -125,7 +119,7 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
     const fechaLimpia = (reserva?.fecha || new Date().toISOString().split("T")[0]).replace(/-/g, "");
     const hInicio = (reserva?.hora_inicio || "18:00").substring(0, 5).replace(":", "") + "00";
     const hFin = (reserva?.hora_fin || "19:00").substring(0, 5).replace(":", "") + "00";
-    
+
     const datesParam = `${fechaLimpia}T${hInicio}/${fechaLimpia}T${hFin}`;
     const detalles = encodeURIComponent(`Reserva #${reserva?.id || "001"} en FutbolZone. Presentar entrada deportiva en taquilla 15 min antes.`);
     const ubicacion = encodeURIComponent("Av. Calle 63 # 28-50, Complejo Deportivo FutbolZone D.C.");
@@ -140,17 +134,12 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
           ✕
         </button>
 
-        {/* ══════════════════════════════════════════════════════
-            BOLETO OFICIAL DE ESTADIO DEPORTIVO (MATCHDAY PASS)
-            ══════════════════════════════════════════════════════ */}
         <div className="ticket-printable-content">
-          {/* LÍNEAS DE CAMPO & MARCA DE AGUA DEPORTIVA */}
           <div className="ticket-pitch-watermark">
             <div className="ticket-field-circle" />
             <div className="ticket-field-line" />
           </div>
 
-          {/* CABECERA DE LA ENTRADA */}
           <div className="ticket-matchday-header">
             <div className="ticket-brand-row">
               <img
@@ -171,7 +160,6 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
             </div>
           </div>
 
-          {/* TIRA DE ACCESO AL ESTADIO (PUERTA, SECTOR, DORSAL) */}
           <div className="ticket-stadium-gate-bar">
             <div className="stadium-gate-item">
               <span>ACCESO</span>
@@ -191,9 +179,7 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
             </div>
           </div>
 
-          {/* CUERPO PRINCIPAL DEL TICKET: INFORMACIÓN DEL PARTIDO */}
           <div className="ticket-match-body">
-            {/* Cancha Asignada Destacada */}
             <div className="ticket-court-highlight-box">
               <div className="court-label-row">
                 <span className="court-category-badge">⚽ CANCHA RESERVADA</span>
@@ -203,7 +189,6 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
               <p className="court-address-sub">Av. Calle 63 # 28-50 · Sede Central El Campín · Bogotá D.C.</p>
             </div>
 
-            {/* Fila de Datos Clave (Fecha, Horario, Jugador) */}
             <div className="ticket-fixture-grid">
               <div className="fixture-cell">
                 <span className="cell-label">📅 FECHA DEL PARTIDO</span>
@@ -228,7 +213,6 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
               </div>
             </div>
 
-            {/* Desglose de Cancha Base */}
             {metadata?.costoBase && (
               <div className="ticket-cost-item">
                 <span>Alquiler de Cancha ({metadata.duracionHoras || 1}h):</span>
@@ -236,7 +220,6 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
               </div>
             )}
 
-            {/* Desglose de Productos Seleccionados */}
             {metadata?.productos && metadata.productos.length > 0 && (
               <div className="ticket-products-section">
                 <div className="ticket-section-label">
@@ -261,7 +244,6 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
               </div>
             )}
 
-            {/* Servicio de Parqueadero */}
             {metadata?.parqueadero && metadata.parqueadero.contratado && (
               <div className="ticket-cost-item ticket-parking-cost">
                 <span>🚗 Servicio de Parqueadero ({metadata.parqueadero.horas}h × $5.000):</span>
@@ -269,7 +251,6 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
               </div>
             )}
 
-            {/* Kit y Árbitro si aplican */}
             {metadata?.kitBalonPetos && (
               <div className="ticket-cost-item">
                 <span>⚽ Kit Balón Oficial + Petos:</span>
@@ -292,14 +273,12 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
             )}
           </div>
 
-          {/* ── SEPARADOR TROQUELADO CON MUESCAS CIRCULARES LATERALES (TICKET STUB) ── */}
           <div className="ticket-stub-divider">
             <div className="ticket-notch notch-left" />
             <div className="ticket-perforated-line" />
             <div className="ticket-notch notch-right" />
           </div>
 
-          {/* ── ZONA DE VALIDACIÓN & CÓDIGO QR PROFESIONAL ── */}
           <div className="ticket-validation-section">
             <div className="ticket-qr-holder">
               <GeneradorQRSVG valor={qrData} size={115} />
@@ -317,7 +296,6 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
             </div>
           </div>
 
-          {/* BANNER TOTAL SCOREBOARD */}
           <div className="ticket-scoreboard-total">
             <div className="total-label-box">
               <span>TOTAL LIQUIDADO</span>
@@ -328,14 +306,12 @@ function TicketReservaModal({ reserva, usuario, onClose }: TicketReservaModalPro
             </div>
           </div>
 
-          {/* PIE DE PÁGINA DEL BOLETO */}
           <div className="ticket-footer-disclaimer">
             <p>📌 Presenta este código QR en taquilla 15 minutos antes de la hora acordada.</p>
             <p>© 2026 FutbolZone ADSO III · SENA · Nicolas Felipe Paz Ortiz</p>
           </div>
         </div>
 
-        {/* ── BOTONES DE ACCIÓN DEL MODAL ── */}
         <div className="ticket-modal-actions">
           <button type="button" className="btn-imprimir-ticket" onClick={imprimirTicket}>
             🖨️ Imprimir / Guardar Entrada en PDF

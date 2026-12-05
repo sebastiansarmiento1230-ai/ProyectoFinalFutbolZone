@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.models.usuario_model import UsuarioModel
@@ -19,7 +19,6 @@ MAX_INTENTOS_VERIFICACION = 5
 
 
 def solicitar_pin(body: SolicitarPinSchema, db: Session):
-    """Genera un PIN de 6 dígitos seguro, lo almacena con hash y expiración de 15 min y lo envía por SMTP."""
     email_clean = body.email.strip().lower()
 
     usuario = db.query(UsuarioModel).filter(UsuarioModel.email == email_clean).first()
@@ -37,10 +36,9 @@ def solicitar_pin(body: SolicitarPinSchema, db: Session):
             error="Account disabled"
         )
 
-    ahora = datetime.utcnow()
+    ahora = datetime.now(timezone.utc)
     ventana_inicio = ahora - timedelta(minutes=RATE_LIMIT_WINDOW_MIN)
 
-    # Rate limit: máximo 5 solicitudes en 15 minutos y cooldown de 30s
     recientes = (
         db.query(PasswordResetPinModel)
         .filter(
@@ -66,7 +64,6 @@ def solicitar_pin(body: SolicitarPinSchema, db: Session):
                 error="Cooldown active"
             )
 
-    # Verificar configuración SMTP antes de emitir código
     ok_cfg, faltantes = validar_configuracion_smtp()
     if not ok_cfg:
         return api_response(
@@ -76,18 +73,15 @@ def solicitar_pin(body: SolicitarPinSchema, db: Session):
             data={"correo_enviado_real": False, "faltantes": faltantes},
         )
 
-    # 1. Invalidar pines anteriores no usados
     db.query(PasswordResetPinModel).filter(
         PasswordResetPinModel.email == email_clean,
         PasswordResetPinModel.usado == False
     ).update({"usado": True})
 
-    # 2. Generar PIN criptográfico de 6 dígitos (100000 a 999999) y almacenarlo con hash
     pin = f"{secrets.randbelow(900000) + 100000}"
     pin_hash = hash_codigo_verificacion(email_clean, pin)
     expira_en = ahora + timedelta(minutes=15)
 
-    # 3. Guardar en base de datos
     nuevo_pin = PasswordResetPinModel(
         email=email_clean,
         pin=pin_hash,
@@ -99,10 +93,8 @@ def solicitar_pin(body: SolicitarPinSchema, db: Session):
     db.commit()
     db.refresh(nuevo_pin)
 
-    # 4. Enviar correo electrónico y confirmar entrega real
     enviado_real, detalle_smtp = send_password_reset_pin_email_detallado(email_clean, usuario.nombre, pin)
     if not enviado_real:
-        # No dejar un código marcado como enviado si SMTP no lo aceptó
         nuevo_pin.usado = True
         db.commit()
         return api_response(
@@ -136,7 +128,6 @@ def _obtener_pin_activo(email_clean: str, db: Session):
 
 
 def verificar_pin(body: VerificarPinSchema, db: Session):
-    """Verifica si el PIN es correcto, corresponde al correo y aún no ha expirado."""
     email_clean = body.email.strip().lower()
     pin_clean = body.pin.strip()
 
@@ -144,7 +135,7 @@ def verificar_pin(body: VerificarPinSchema, db: Session):
     if not registro:
         return api_response(False, "No hay un código activo o el código ya fue utilizado.", error="Invalid PIN")
 
-    if datetime.utcnow() > registro.expira_en:
+    if datetime.now(timezone.utc) > registro.expira_en:
         registro.usado = True
         db.commit()
         return api_response(False, "El código PIN ha expirado. Por favor solicita uno nuevo.", error="Expired PIN")
@@ -170,7 +161,6 @@ def verificar_pin(body: VerificarPinSchema, db: Session):
 
 
 def cambiar_password_con_pin(body: CambiarPasswordSchema, db: Session):
-    """Verifica el PIN (hash + expiración + uso único) y actualiza la contraseña del usuario."""
     email_clean = body.email.strip().lower()
     pin_clean = body.pin.strip()
 
@@ -178,38 +168,7 @@ def cambiar_password_con_pin(body: CambiarPasswordSchema, db: Session):
     if not registro:
         return api_response(False, "El código PIN es inválido o ya fue utilizado.", error="Invalid PIN")
 
-    if datetime.utcnow() > registro.expira_en:
+    if datetime.now(timezone.utc) > registro.expira_en:
         registro.usado = True
         db.commit()
         return api_response(False, "El código PIN ha expirado. Solicita un nuevo código.", error="Expired PIN")
-
-    if (registro.intentos or 0) >= MAX_INTENTOS_VERIFICACION:
-        registro.usado = True
-        db.commit()
-        return api_response(False, "Has superado el máximo de intentos. Solicita un nuevo código.", error="Max attempts")
-
-    if not verificar_codigo_hash(email_clean, pin_clean, registro.pin):
-        registro.intentos = (registro.intentos or 0) + 1
-        if registro.intentos >= MAX_INTENTOS_VERIFICACION:
-            registro.usado = True
-        db.commit()
-        return api_response(False, "El código PIN ingresado es incorrecto.", error="Invalid PIN")
-
-    if len(body.nueva_password) < 6:
-        return api_response(False, "La contraseña debe contener al menos 6 caracteres.", error="Short password")
-
-    usuario = db.query(UsuarioModel).filter(UsuarioModel.email == email_clean).first()
-    if not usuario:
-        return api_response(False, "Usuario no encontrado.", error="User not found")
-
-    usuario.password_hash = hash_password(body.nueva_password)
-    registro.usado = True
-
-    db.commit()
-    db.refresh(usuario)
-
-    return api_response(
-        True,
-        "¡Tu contraseña ha sido actualizada con éxito! Ya puedes iniciar sesión con tu nueva clave.",
-        data={"email": usuario.email, "nombre": usuario.nombre}
-    )

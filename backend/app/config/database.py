@@ -2,19 +2,25 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 from dotenv import load_dotenv
 import os
+import tempfile
 import uuid
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
-# Detectar URL de producción (PostgreSQL en Neon, Supabase, etc.) o SQLite local
+
 DATABASE_URL = os.getenv("DATABASE_URL")
 if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
-if os.getenv("VERCEL") and not DATABASE_URL:
-    DB_PATH = "/tmp/futbolzone.db"
+custom_db_path = os.getenv("SQLITE_DB_PATH")
+if custom_db_path:
+    DB_PATH = custom_db_path
+elif os.getenv("VERCEL") and not DATABASE_URL:
+    DB_PATH = os.path.join(tempfile.gettempdir(), "futbolzone_app", "futbolzone.db")
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 else:
     DB_PATH = os.path.join(BASE_DIR, "futbolzone.db")
+
 DATABASE_URL = DATABASE_URL or f"sqlite:///{DB_PATH}"
 
 is_sqlite = DATABASE_URL.startswith("sqlite")
@@ -30,7 +36,6 @@ else:
 
 engine = create_engine(DATABASE_URL, **engine_kwargs)
 
-# Habilitar claves foráneas, WAL y timeout en SQLite para concurrencia segura (API + VS Code)
 if is_sqlite:
     @event.listens_for(engine, "connect")
     def set_sqlite_pragma(dbapi_connection, connection_record):
@@ -54,7 +59,6 @@ def get_db():
 
 
 def check_db_connection() -> bool:
-    """Verifica que la conexión con la base de datos esté activa."""
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
@@ -65,10 +69,6 @@ def check_db_connection() -> bool:
 
 
 def run_migrations():
-    """
-    Aplica migraciones incrementales seguras sobre la base de datos existente
-    sin eliminar ni alterar usuarios, reservas o notificaciones previas.
-    """
     if not is_sqlite:
         return
 
@@ -137,9 +137,7 @@ def run_migrations():
         if cols_pins and "intentos" not in cols_pins:
             conn.execute(text("ALTER TABLE password_reset_pins ADD COLUMN intentos INTEGER DEFAULT 0"))
 
-        # Asegurar índices en claves foráneas para relaciones usuarios <-> reservas <-> notificaciones <-> comunicados
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_reservas_usuario_id ON reservas (usuario_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_reservas_cancha_id ON reservas (cancha_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_notificaciones_usuario_id ON notificaciones (usuario_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_notificaciones_reserva_id ON notificaciones (reserva_id)"))
-

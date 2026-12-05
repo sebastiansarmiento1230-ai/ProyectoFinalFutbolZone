@@ -144,12 +144,12 @@ CREATE TABLE IF NOT EXISTS empleados (
 -- Admin (password: admin123)
 INSERT INTO usuarios (nombre, apellido, email, password_hash, rol) VALUES
 ('Admin', 'FutbolZone', 'admin@futbolzone.com',
- '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMqJqhsVV68KyoSd3aMwkBdCGi', 'admin');
+ 'HASH_DE_PRUEBA', 'admin');
 
 -- Cliente demo (password: cliente123)
 INSERT INTO usuarios (nombre, apellido, email, password_hash, rol) VALUES
 ('Carlos', 'Díaz', 'cliente@futbolzone.com',
- '$2b$12$92IXUNpkjO8QDlk/tQMrIuRIqhsa.6/2WrXmhL3JsQ0rTTkC.X7Hi', 'cliente');
+ 'HASH_DE_PRUEBA', 'cliente');
 
 -- Canchas
 INSERT INTO canchas (nombre, tipo, descripcion, capacidad_jugadores, precio_hora, tiene_iluminacion, tiene_techo) VALUES

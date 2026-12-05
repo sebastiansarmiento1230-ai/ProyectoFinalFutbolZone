@@ -5,7 +5,7 @@ from typing import Optional
 import secrets
 import uuid
 import json
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 
 from app.config.database import get_db
 from app.models.usuario_model import UsuarioModel, RolUsuario
@@ -35,6 +35,7 @@ OTP_COOLDOWN_SEG = 30
 OTP_MAX_SOLICITUDES = 5
 OTP_MAX_INTENTOS = 5
 
+
 class RegistroIniciarSchema(BaseModel):
     nombre: str
     apellido: str
@@ -42,19 +43,22 @@ class RegistroIniciarSchema(BaseModel):
     telefono: Optional[str] = None
     password: str
 
+
 class RegistroVerificarSchema(BaseModel):
     correo: EmailStr
     codigo: str
 
+
 class ReenviarCodigoSchema(BaseModel):
     correo: EmailStr
+
 
 class AplicarCuponSchema(BaseModel):
     codigo: str
     cancha_id: int
     monto_base: float
 
-# ── 1. REGISTRO CON CÓDIGO DE VERIFICACIÓN ─────────────────
+
 @router.post("/registro/iniciar")
 def iniciar_registro(body: RegistroIniciarSchema, db: Session = Depends(get_db)):
     correo_norm = body.correo.strip().lower()
@@ -71,7 +75,7 @@ def iniciar_registro(body: RegistroIniciarSchema, db: Session = Depends(get_db))
             data={"correo_enviado_real": False, "faltantes": faltantes},
         )
 
-    ahora = datetime.utcnow()
+    ahora = datetime.now(timezone.utc)
     verif = db.query(VerificacionRegistroModel).filter(VerificacionRegistroModel.email == correo_norm).first()
 
     if verif and not verif.verificado and verif.ultimo_envio:
@@ -165,7 +169,7 @@ def verificar_codigo_registro(body: RegistroVerificarSchema, db: Session = Depen
     if not verif:
         return api_response(False, "No hay un proceso de verificación pendiente para este correo.", error="Not found")
 
-    if verif.expira_en and datetime.utcnow() > verif.expira_en:
+    if verif.expira_en and datetime.now(timezone.utc) > verif.expira_en:
         return api_response(False, "El código ha expirado. Solicita un nuevo código.", error="Expired code")
 
     if (verif.intentos or 0) >= OTP_MAX_INTENTOS:
@@ -180,14 +184,12 @@ def verificar_codigo_registro(body: RegistroVerificarSchema, db: Session = Depen
             error="Invalid code",
         )
 
-    # Evitar duplicados en BD
     existe = db.query(UsuarioModel).filter(UsuarioModel.email == correo_norm).first()
     if existe:
         verif.verificado = True
         db.commit()
         return api_response(False, "El correo electrónico ya se encuentra registrado.", error="Duplicate email")
 
-    # Código correcto: Crear usuario real en BD
     datos = json.loads(verif.datos_temporales)
     nombre_limpio = datos["nombre"].strip()
     apellido_limpio = datos["apellido"].strip()
@@ -209,7 +211,6 @@ def verificar_codigo_registro(body: RegistroVerificarSchema, db: Session = Depen
     db.commit()
     db.refresh(nuevo_usuario)
 
-    # 1. Asignar cupón de bienvenida automático: BIENVENIDO20 (20% de descuento)
     cupon_bienvenida = CuponModel(
         codigo=f"FZ{nuevo_usuario.id}BIENVENIDO20",
         descuento_porcentaje=20.0,
@@ -221,7 +222,6 @@ def verificar_codigo_registro(body: RegistroVerificarSchema, db: Session = Depen
     db.add(cupon_bienvenida)
     db.commit()
 
-    # 2. Notificación persistente para el cliente
     crear_notificacion(
         db=db,
         usuario_id=nuevo_usuario.id,
@@ -231,7 +231,6 @@ def verificar_codigo_registro(body: RegistroVerificarSchema, db: Session = Depen
         accion_vista="client_dashboard",
     )
 
-    # 3. Notificación persistente para TODOS los administradores y evento en vivo
     crear_notificacion_admins(
         db=db,
         titulo="👤 Nuevo Cliente Registrado",
@@ -275,7 +274,7 @@ def reenviar_codigo(body: ReenviarCodigoSchema, db: Session = Depends(get_db)):
             data={"correo_enviado_real": False, "faltantes": faltantes},
         )
 
-    ahora = datetime.utcnow()
+    ahora = datetime.now(timezone.utc)
     if verif.ultimo_envio:
         transcurrido = (ahora - verif.ultimo_envio).total_seconds()
         if transcurrido < OTP_COOLDOWN_SEG:
@@ -323,7 +322,7 @@ def reenviar_codigo(body: ReenviarCodigoSchema, db: Session = Depends(get_db)):
         data={"correo_enviado_real": True, "expira_minutos": OTP_EXPIRACION_MIN},
     )
 
-# ── 2. NOTIFICACIONES PERSISTENTES (CON JWT Y AISLAMIENTO) ─
+
 @router.get("/notificaciones")
 def obtener_notificaciones(
     db: Session = Depends(get_db),
@@ -351,6 +350,7 @@ def obtener_notificaciones(
     ]
     return api_response(True, "Notificaciones obtenidas", data=data)
 
+
 @router.patch("/notificaciones/{id}/leer")
 def marcar_notificacion_leida(
     id: int,
@@ -367,6 +367,7 @@ def marcar_notificacion_leida(
     db.commit()
     return api_response(True, "Notificación marcada como leída")
 
+
 @router.post("/notificaciones/marcar-todas")
 def marcar_todas_leidas(
     db: Session = Depends(get_db),
@@ -380,7 +381,7 @@ def marcar_todas_leidas(
     db.commit()
     return api_response(True, "Todas las notificaciones marcadas como leídas")
 
-# ── 3. CUPONES Y DESCUENTOS ────────────────────────────────
+
 @router.get("/cupones/mis-cupones")
 def mis_cupones(
     usuario_id: Optional[int] = None,
@@ -407,12 +408,12 @@ def mis_cupones(
     ]
     return api_response(True, "Cupones del usuario", data=data)
 
+
 @router.post("/cupones/validar")
 def validar_cupon(body: AplicarCuponSchema, usuario_id: Optional[int] = None, db: Session = Depends(get_db)):
     codigo_clean = body.codigo.strip().upper()
     cupon = db.query(CuponModel).filter(CuponModel.codigo.ilike(codigo_clean)).first()
 
-    # Soporte para cupones genéricos como SENA20
     if not cupon and codigo_clean in ["SENA20", "PROMO10", "FUTBOLZONE15"]:
         pct = 20.0 if codigo_clean == "SENA20" else (10.0 if codigo_clean == "PROMO10" else 15.0)
         descuento = round(body.monto_base * (pct / 100.0), 2)
@@ -446,7 +447,7 @@ def validar_cupon(body: AplicarCuponSchema, usuario_id: Optional[int] = None, db
         "total_con_descuento": total
     })
 
-# ── 4. TARJETA DE FIDELIZACIÓN (5 FIRMAS EN CANCHA 1 Y 2) ──
+
 @router.get("/fidelizacion/{usuario_id}")
 def obtener_estado_fidelizacion(
     usuario_id: int,
@@ -455,15 +456,12 @@ def obtener_estado_fidelizacion(
 ):
     if usuario_actual.get("rol") != "admin" and int(usuario_actual.get("sub", 0)) != usuario_id:
         raise HTTPException(status_code=403, detail="No tienes permiso para ver la fidelización de otro usuario")
-    # Cancha Central (id=1) y Cancha Norte (id=2)
     canchas_elegibles = [1, 2]
 
-    # Contar firmas acumuladas válidas
     firmas = db.query(FirmaFidelizacionModel).filter(
         FirmaFidelizacionModel.usuario_id == usuario_id
     ).all()
 
-    # Puntos totales
     movimientos = db.query(PuntosMovimientoModel).filter(
         PuntosMovimientoModel.usuario_id == usuario_id
     ).all()

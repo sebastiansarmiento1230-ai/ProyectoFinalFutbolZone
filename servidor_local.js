@@ -1,8 +1,9 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const { exec } = require("child_process");
 
-const DIST_DIR = path.join(__dirname, "frontend", "dist");
+const DIST_DIR = path.resolve(__dirname, "frontend", "dist");
 const PORT = 5173;
 
 const MIME_TYPES = {
@@ -18,13 +19,38 @@ const MIME_TYPES = {
   ".woff2": "font/woff2"
 };
 
+function resolveSafePath(baseDir, requestedPath) {
+  let cleanPath = requestedPath.split("?")[0];
+  try {
+    cleanPath = decodeURIComponent(cleanPath);
+  } catch {
+    return null;
+  }
+
+  if (cleanPath === "/") {
+    cleanPath = "/index.html";
+  }
+
+  const normalizedRel = cleanPath.replace(/^[/\\]+/, "");
+  const candidatePath = path.resolve(baseDir, normalizedRel);
+  const baseWithSep = baseDir.endsWith(path.sep) ? baseDir : baseDir + path.sep;
+
+  if (candidatePath !== baseDir && !candidatePath.startsWith(baseWithSep)) {
+    return null;
+  }
+
+  return candidatePath;
+}
+
 const server = http.createServer((req, res) => {
-  let reqPath = req.url.split("?")[0];
-  if (reqPath === "/") reqPath = "/index.html";
+  let filePath = resolveSafePath(DIST_DIR, req.url || "/");
 
-  let filePath = path.join(DIST_DIR, reqPath);
+  if (!filePath) {
+    res.writeHead(403, { "Content-Type": "text/plain" });
+    res.end("Acceso denegado.");
+    return;
+  }
 
-  // SPA fallback: si no existe el archivo, devolver index.html
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST_DIR, "index.html");
   }
@@ -43,7 +69,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, "0.0.0.0", () => {
+server.listen(PORT, "127.0.0.1", () => {
   console.log("=========================================================");
   console.log("  ⚽ SERVIDOR FUTBOLZONE ACTIVO (SISTEMA DE EXPOSICIÓN) ⚽");
   console.log("=========================================================");
@@ -51,6 +77,5 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log("Abriendo navegador predeterminado automáticamente...\n");
 
   const openCmd = process.platform === "win32" ? `start "" "http://localhost:${PORT}"` : `open "http://localhost:${PORT}"`;
-  const { exec } = require("child_process");
   exec(openCmd);
 });

@@ -15,7 +15,7 @@ jobs:
         with:
           fetch-depth: 0  # Necesario para que SonarCloud analice todo el historial
       - name: SonarCloud Scan
-        uses: SonarSource/sonarcloud-github-action@master
+        uses: SonarSource/sonarcloud-github-action@5833610018a0826f275c618a0857c5e3a48e2f80 # v5.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # Ya viene configurado por defecto en GitHub
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

@@ -21,7 +21,6 @@ async def stream_eventos(token: Optional[str] = Query(default=None)):
             user_id = int(payload.get("sub")) if payload.get("sub") else None
             rol = payload.get("rol")
         except Exception:
-            # Si el token es inválido/expirado, solo recibe eventos públicos (comunicados)
             user_id = None
             rol = None
 
@@ -37,7 +36,7 @@ async def stream_eventos(token: Optional[str] = Query(default=None)):
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"
         except asyncio.CancelledError:
-            pass
+            raise
         finally:
             realtime_manager.unsubscribe(sub)
 

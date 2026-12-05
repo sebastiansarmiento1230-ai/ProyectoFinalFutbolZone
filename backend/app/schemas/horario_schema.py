@@ -4,27 +4,27 @@ from datetime import datetime, time
 
 
 class HorarioSchema(BaseModel):
-    cancha_id:   int
-    dia:         str   # Lunes | Martes | Miércoles | ...
+    cancha_id: int
+    dia: str
     hora_inicio: time
-    hora_fin:    time
-    disponible:  bool = True
+    hora_fin: time
+    disponible: bool = True
 
 
 class HorarioUpdateSchema(BaseModel):
-    dia:         Optional[str]  = None
+    dia: Optional[str] = None
     hora_inicio: Optional[time] = None
-    hora_fin:    Optional[time] = None
-    disponible:  Optional[bool] = None
+    hora_fin: Optional[time] = None
+    disponible: Optional[bool] = None
 
 
 class HorarioOutSchema(BaseModel):
-    id:          int
-    cancha_id:   int
-    dia:         str
+    id: int
+    cancha_id: int
+    dia: str
     hora_inicio: time
-    hora_fin:    time
-    disponible:  bool
-    creado_en:   Optional[datetime]
+    hora_fin: time
+    disponible: bool
+    creado_en: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
