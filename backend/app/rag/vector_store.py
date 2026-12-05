@@ -1,9 +1,8 @@
-"""Almacenamiento vectorial con FAISS y búsqueda híbrida semántica + léxica."""
-
 from dataclasses import dataclass
 import json
 import os
 import pickle
+import tempfile
 from typing import Any, Dict, List, Optional
 
 import faiss
@@ -19,8 +18,6 @@ from app.rag.embeddings import SpanishSemanticEmbedder
 
 @dataclass
 class RetrievedChunk:
-    """Fragmento recuperado con su puntuación de relevancia."""
-
     chunk: DocumentChunk
     score: float
     semantic_score: float
@@ -28,16 +25,16 @@ class RetrievedChunk:
 
 
 class FaissVectorStore:
-    """Gestiona el índice FAISS persistente en disco para FutbolZone RAG."""
-
     def __init__(self, store_dir: Optional[str] = None):
         rag_dir = os.path.dirname(os.path.abspath(__file__))
-        default_dir = "/tmp/fz_vectorstore" if os.getenv("VERCEL") else os.path.join(rag_dir, "vectorstore")
+        env_store_dir = os.getenv("VECTORSTORE_DIR")
+        fallback_dir = os.path.join(tempfile.gettempdir(), "fz_vectorstore_cache")
+        default_dir = env_store_dir or (fallback_dir if os.getenv("VERCEL") else os.path.join(rag_dir, "vectorstore"))
         self.store_dir = store_dir or default_dir
         try:
             os.makedirs(self.store_dir, exist_ok=True)
         except OSError:
-            self.store_dir = "/tmp/fz_vectorstore"
+            self.store_dir = fallback_dir
             os.makedirs(self.store_dir, exist_ok=True)
 
         self.index_path = os.path.join(self.store_dir, "futbolzone.faiss")
@@ -50,7 +47,6 @@ class FaissVectorStore:
         self.fingerprint: str = ""
 
     def ensure_ready(self, force_rebuild: bool = False) -> Dict[str, Any]:
-        """Carga el índice desde disco o lo reconstruye si las fuentes cambiaron."""
         current_fp = compute_sources_fingerprint()
         current_provider = SpanishSemanticEmbedder._detect_external_provider() or "local"
 
@@ -94,7 +90,6 @@ class FaissVectorStore:
         fingerprint: Optional[str] = None,
         provider: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Reprocesa los documentos fuente, genera embeddings y persiste el índice FAISS."""
         self.fingerprint = fingerprint or compute_sources_fingerprint()
         provider_name = provider or (SpanishSemanticEmbedder._detect_external_provider() or "local")
 
@@ -140,7 +135,6 @@ class FaissVectorStore:
         }
 
     def search(self, query: str, top_k: int = 5) -> List[RetrievedChunk]:
-        """Recupera los fragmentos más relevantes combinando FAISS + similitud léxica."""
         self.ensure_ready()
         if not self.index or not self.embedder or not self.chunks:
             return []
@@ -152,7 +146,6 @@ class FaissVectorStore:
         doc_texts = [f"{c.section_title} {c.text}" for c in self.chunks]
         lex_scores = self.embedder.lexical_scores(query, doc_texts)
 
-        # Combinar candidatos de FAISS y mejores coincidencias léxicas
         candidate_ids = {int(idx) for idx in indices[0] if idx >= 0}
         top_lex_ids = np.argsort(lex_scores)[::-1][:candidate_k]
         for idx in top_lex_ids:
@@ -169,7 +162,6 @@ class FaissVectorStore:
         for idx in candidate_ids:
             sem = max(faiss_score_map.get(idx, 0.0), 0.0)
             lex = float(lex_scores[idx])
-            # Ponderación híbrida: favorece coincidencia exacta en español + proyección semántica LSA/FAISS
             combined = (0.58 * sem) + (0.42 * min(lex * 1.4, 1.0))
             results.append(
                 RetrievedChunk(

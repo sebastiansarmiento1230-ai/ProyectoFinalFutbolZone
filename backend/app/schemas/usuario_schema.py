@@ -4,9 +4,9 @@ from datetime import datetime
 
 
 class UsuarioSchema(BaseModel):
-    nombre:   str
+    nombre: str
     apellido: str
-    correo:   EmailStr
+    correo: EmailStr
     password: str
     telefono: Optional[str] = None
 
@@ -27,27 +27,27 @@ class UsuarioSchema(BaseModel):
 
 
 class UsuarioLoginSchema(BaseModel):
-    correo:   EmailStr
+    correo: EmailStr
     password: str
 
 
 class UsuarioUpdateSchema(BaseModel):
-    nombre:   Optional[str]  = None
-    apellido: Optional[str]  = None
-    telefono: Optional[str]  = None
-    activo:   Optional[bool] = None
+    nombre: Optional[str] = None
+    apellido: Optional[str] = None
+    telefono: Optional[str] = None
+    activo: Optional[bool] = None
 
 
 class UsuarioOutSchema(BaseModel):
-    id:              int
-    uuid:            Optional[str] = None
-    nombre:          str
-    apellido:        str
+    id: int
+    uuid: Optional[str] = None
+    nombre: str
+    apellido: str
     nombre_completo: Optional[str] = None
-    correo:          str
-    telefono:        Optional[str]
-    rol:             str
-    activo:          bool
-    creado_en:       Optional[datetime]
+    correo: str
+    telefono: Optional[str] = None
+    rol: str
+    activo: bool
+    creado_en: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
