@@ -1,4 +1,3 @@
-// Configuración de URL base: soporta BACKEND_URL inyectado por Vercel Multi-Service
 const rawBackendUrl =
   (import.meta as any).env?.BACKEND_URL ||
   (import.meta as any).env?.VITE_BACKEND_URL ||
@@ -34,6 +33,39 @@ export const getStoredUser = (): any | null => {
 
 export const setStoredUser = (user: any): void => {
   localStorage.setItem("usuario", JSON.stringify(user));
+};
+
+const sanearToken = (token: string | null): string | null => {
+  if (!token || typeof token !== "string") return null;
+  const limpio = token.trim();
+  if (!/^[A-Za-z0-9._-]{10,2048}$/.test(limpio)) return null;
+  return limpio;
+};
+
+const construirUrlStreamSegura = (): string | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    const basePermitida = new URL(API_BASE_URL, window.location.origin);
+    if (basePermitida.protocol !== "http:" && basePermitida.protocol !== "https:") {
+      return null;
+    }
+
+    const rutaBase = basePermitida.pathname.replace(/\/+$/, "");
+    const streamUrl = new URL(`${rutaBase}/eventos/stream`, basePermitida.origin);
+
+    if (streamUrl.origin !== basePermitida.origin) {
+      return null;
+    }
+
+    const tokenValido = sanearToken(getAuthToken());
+    if (tokenValido) {
+      streamUrl.searchParams.set("token", tokenValido);
+    }
+
+    return streamUrl.toString();
+  } catch {
+    return null;
+  }
 };
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -91,10 +123,11 @@ export function subscribeRealtimeEvents(onEvent: (event: RealtimeEventPayload) =
   if (typeof window === "undefined" || typeof EventSource === "undefined") {
     return () => {};
   }
-  const token = getAuthToken();
-  const url = token
-    ? `${API_BASE_URL}/eventos/stream?token=${encodeURIComponent(token)}`
-    : `${API_BASE_URL}/eventos/stream`;
+
+  const safeUrl = construirUrlStreamSegura();
+  if (!safeUrl) {
+    return () => {};
+  }
 
   let source: EventSource | null = null;
   let closed = false;
@@ -103,7 +136,7 @@ export function subscribeRealtimeEvents(onEvent: (event: RealtimeEventPayload) =
   const connect = () => {
     if (closed) return;
     try {
-      source = new EventSource(url);
+      source = new EventSource(safeUrl);
       source.onmessage = (ev) => {
         try {
           const parsed = JSON.parse(ev.data);
@@ -111,7 +144,6 @@ export function subscribeRealtimeEvents(onEvent: (event: RealtimeEventPayload) =
             onEvent(parsed);
           }
         } catch {
-          // ignore keepalive or malformed frame
         }
       };
       source.onerror = () => {
@@ -127,7 +159,6 @@ export function subscribeRealtimeEvents(onEvent: (event: RealtimeEventPayload) =
         }
       };
     } catch {
-      // SSE unsupported or blocked
     }
   };
 
@@ -146,7 +177,6 @@ export function subscribeRealtimeEvents(onEvent: (event: RealtimeEventPayload) =
 }
 
 export const api = {
-  // Autenticación & Usuarios
   login: (correo: string, password: string) =>
     request<any>("/usuarios/login", {
       method: "POST",
@@ -163,19 +193,18 @@ export const api = {
   obtenerClientes: (q?: string) =>
     request<any>(q && q.trim() ? `/usuarios/clientes?q=${encodeURIComponent(q.trim())}` : "/usuarios/clientes"),
   actualizarPerfil: (id: number, datos: { nombre?: string; apellido?: string; telefono?: string }) =>
-    request<any>(`/usuarios/${id}`, {
+    request<any>(`/usuarios/${Number(id)}`, {
       method: "PUT",
       body: JSON.stringify(datos),
     }),
   cambiarRol: (id: number, rol: string) =>
-    request<any>(`/usuarios/${id}/rol?rol=${rol}`, { method: "PATCH" }),
+    request<any>(`/usuarios/${Number(id)}/rol?rol=${encodeURIComponent(rol)}`, { method: "PATCH" }),
 
-  // Canchas
   obtenerCanchas: (activas: boolean = false) =>
-    request<any>(`/canchas/?activas=${activas}`),
+    request<any>(`/canchas/?activas=${Boolean(activas)}`),
 
   obtenerDisponibilidad: (canchaId: number, fecha: string) =>
-    request<any>(`/canchas/${canchaId}/disponibilidad?fecha=${fecha}`),
+    request<any>(`/canchas/${Number(canchaId)}/disponibilidad?fecha=${encodeURIComponent(fecha)}`),
 
   crearCancha: (datos: any) =>
     request<any>("/canchas/", {
@@ -184,15 +213,14 @@ export const api = {
     }),
 
   actualizarCancha: (id: number, datos: any) =>
-    request<any>(`/canchas/${id}`, {
+    request<any>(`/canchas/${Number(id)}`, {
       method: "PUT",
       body: JSON.stringify(datos),
     }),
 
   eliminarCancha: (id: number) =>
-    request<any>(`/canchas/${id}`, { method: "DELETE" }),
+    request<any>(`/canchas/${Number(id)}`, { method: "DELETE" }),
 
-  // Reservas
   crearReserva: (datos: {
     cancha_id: number;
     fecha: string;
@@ -214,20 +242,19 @@ export const api = {
   obtenerMisReservas: () => request<any>("/reservas/mis-reservas"),
   obtenerReservas: () => request<any>("/reservas/"),
   obtenerTodasReservas: () => request<any>("/reservas/"),
-  obtenerReservaPorId: (id: number) => request<any>(`/reservas/${id}`),
+  obtenerReservaPorId: (id: number) => request<any>(`/reservas/${Number(id)}`),
   actualizarReserva: (id: number, datos: any) =>
-    request<any>(`/reservas/${id}`, {
+    request<any>(`/reservas/${Number(id)}`, {
       method: "PUT",
       body: JSON.stringify(datos),
     }),
   actualizarEstadoReserva: (id: number, estado: string, motivo_rechazo?: string) =>
-    request<any>(`/reservas/${id}`, {
+    request<any>(`/reservas/${Number(id)}`, {
       method: "PUT",
       body: JSON.stringify(motivo_rechazo ? { estado, motivo_rechazo } : { estado }),
     }),
-  cancelarReserva: (id: number) => request<any>(`/reservas/${id}`, { method: "DELETE" }),
+  cancelarReserva: (id: number) => request<any>(`/reservas/${Number(id)}`, { method: "DELETE" }),
 
-  // Empleados
   obtenerEmpleados: () => request<any>("/empleados/"),
   crearEmpleado: (datos: any) =>
     request<any>("/empleados/", {
@@ -235,35 +262,31 @@ export const api = {
       body: JSON.stringify(datos),
     }),
   actualizarEmpleado: (id: number, datos: any) =>
-    request<any>(`/empleados/${id}`, {
+    request<any>(`/empleados/${Number(id)}`, {
       method: "PUT",
       body: JSON.stringify(datos),
     }),
   eliminarEmpleado: (id: number) =>
-    request<any>(`/empleados/${id}`, { method: "DELETE" }),
+    request<any>(`/empleados/${Number(id)}`, { method: "DELETE" }),
 
-  // Usuarios / Clientes
   actualizarUsuario: (id: number, datos: any) =>
-    request<any>(`/usuarios/${id}`, {
+    request<any>(`/usuarios/${Number(id)}`, {
       method: "PUT",
       body: JSON.stringify(datos),
     }),
 
-  // Reportes
   obtenerResumenReportes: () => request<any>("/reportes/resumen"),
   obtenerReservasPorCancha: () => request<any>("/reportes/reservas-por-cancha"),
   obtenerIngresosMensuales: () => request<any>("/reportes/ingresos-mensuales"),
 
-  // Reseñas
   obtenerResenas: (cancha_id?: number) =>
-    request<any>(cancha_id ? `/resenas?cancha_id=${cancha_id}` : "/resenas"),
+    request<any>(cancha_id ? `/resenas?cancha_id=${Number(cancha_id)}` : "/resenas"),
   crearResena: (datos: { cancha_id: number; rating: number; comentario: string }) =>
     request<any>("/resenas", {
       method: "POST",
       body: JSON.stringify(datos),
     }),
 
-  // Recuperación y Cambio de Contraseña por PIN
   solicitarPinRecuperacion: (email: string) =>
     request<any>("/auth/recuperar-password/solicitar-pin", {
       method: "POST",
@@ -280,16 +303,14 @@ export const api = {
       body: JSON.stringify(datos),
     }),
 
-  // Calificaciones entre Jugadores (Peer-to-Peer)
   calificarJugador: (datos: { jugador_id: number; estrellas: number; comentario?: string }) =>
     request<any>("/calificaciones/jugador", {
       method: "POST",
       body: JSON.stringify(datos),
     }),
   obtenerOpinionesJugador: (jugador_id: number) =>
-    request<any>(`/calificaciones/jugador/${jugador_id}`),
+    request<any>(`/calificaciones/jugador/${Number(jugador_id)}`),
 
-  // Calificación del Servicio Post-Reserva (4 dimensiones)
   calificarServicio: (datos: {
     reserva_id: number;
     atencion: number;
@@ -305,28 +326,25 @@ export const api = {
   obtenerCalificacionesServicioAdmin: () =>
     request<any>("/calificaciones/servicio/admin"),
 
-  // Perfil Deportivo y Comunidad
   obtenerPerfilDeportivo: (id: number) =>
-    request<any>(`/usuarios/${id}/perfil-deportivo`),
+    request<any>(`/usuarios/${Number(id)}/perfil-deportivo`),
   actualizarPerfilDeportivo: (id: number, datos: any) =>
-    request<any>(`/usuarios/${id}/perfil-deportivo`, {
+    request<any>(`/usuarios/${Number(id)}/perfil-deportivo`, {
       method: "PUT",
       body: JSON.stringify(datos),
     }),
   obtenerComunidadJugadores: () =>
     request<any>("/usuarios/comunidad/deportistas"),
 
-  // Estado de Reserva (Admin)
   cambiarEstadoReservaDirecto: (id: number, estado: string, motivoRechazo?: string) => {
     const qs = motivoRechazo
       ? `estado=${encodeURIComponent(estado)}&motivo_rechazo=${encodeURIComponent(motivoRechazo)}`
       : `estado=${encodeURIComponent(estado)}`;
-    return request<any>(`/reservas/${id}/estado?${qs}`, {
+    return request<any>(`/reservas/${Number(id)}/estado?${qs}`, {
       method: "PATCH",
     });
   },
 
-  // Fidelización, Cupones y Verificación
   iniciarRegistro: (datos: { nombre: string; apellido: string; correo: string; password: string; telefono?: string }) =>
     request<any>("/fidelizacion/registro/iniciar", {
       method: "POST",
@@ -346,10 +364,10 @@ export const api = {
     }),
 
   obtenerMisCupones: (usuario_id: number) =>
-    request<any>(`/fidelizacion/cupones/mis-cupones?usuario_id=${usuario_id}`),
+    request<any>(`/fidelizacion/cupones/mis-cupones?usuario_id=${Number(usuario_id)}`),
 
   validarCupon: (datos: { codigo: string; cancha_id: number; monto_base: number; usuario_id?: number }) =>
-    request<any>(`/fidelizacion/cupones/validar${datos.usuario_id ? `?usuario_id=${datos.usuario_id}` : ""}`, {
+    request<any>(`/fidelizacion/cupones/validar${datos.usuario_id ? `?usuario_id=${Number(datos.usuario_id)}` : ""}`, {
       method: "POST",
       body: JSON.stringify({
         codigo: datos.codigo,
@@ -359,22 +377,20 @@ export const api = {
     }),
 
   obtenerFidelizacion: (usuario_id: number) =>
-    request<any>(`/fidelizacion/fidelizacion/${usuario_id}`),
+    request<any>(`/fidelizacion/fidelizacion/${Number(usuario_id)}`),
 
-  // ── NOTIFICACIONES (BD real) ───────────────────────────────────────────
   obtenerNotificaciones: (soloNoLeidas: boolean = false) =>
-    request<any>(`/notificaciones/?solo_no_leidas=${soloNoLeidas}`),
+    request<any>(`/notificaciones/?solo_no_leidas=${Boolean(soloNoLeidas)}`),
 
   conteoNotificaciones: () =>
     request<any>("/notificaciones/conteo"),
 
   marcarNotificacionLeida: (id: number) =>
-    request<any>(`/notificaciones/${id}/leer`, { method: "PATCH" }),
+    request<any>(`/notificaciones/${Number(id)}/leer`, { method: "PATCH" }),
 
   marcarTodasLeidas: () =>
     request<any>("/notificaciones/leer-todas", { method: "PATCH" }),
 
-  // ── COMUNICADOS EN VIVO (BD real) ──────────────────────────────────────
   obtenerComunicadosPublicos: () =>
     request<any>("/comunicados/"),
 
@@ -382,7 +398,7 @@ export const api = {
     request<any>("/comunicados/admin"),
 
   obtenerComunicadoPorId: (id: number) =>
-    request<any>(`/comunicados/${id}`),
+    request<any>(`/comunicados/${Number(id)}`),
 
   publicarComunicado: (datos: { titulo: string; contenido: string; activo?: boolean }) =>
     request<any>("/comunicados/", {
@@ -391,7 +407,7 @@ export const api = {
     }),
 
   cambiarEstadoComunicado: (id: number, activo: boolean) =>
-    request<any>(`/comunicados/${id}/estado`, {
+    request<any>(`/comunicados/${Number(id)}/estado`, {
       method: "PATCH",
       body: JSON.stringify({ activo }),
     }),

@@ -24,6 +24,11 @@ interface TablonRetosProps {
 }
 
 const STORAGE_KEY = "fz_convocatorias_retos_v3";
+const CANCHAS_VALIDAS = new Set([
+  "Cancha Fútbol 5 (Central)",
+  "Cancha Fútbol 7 (Norte)",
+  "Cancha Fútbol 11 (Sur)",
+]);
 
 const CONVOCATORIAS_INICIALES: Convocatoria[] = [
   {
@@ -70,6 +75,60 @@ const CONVOCATORIAS_INICIALES: Convocatoria[] = [
   },
 ];
 
+const limpiarTexto = (valor: unknown, maxLen: number, fallback: string): string => {
+  if (typeof valor !== "string") return fallback;
+  const limpio = valor.replace(/[\u0000-\u001F\u007F]/g, "").trim();
+  if (!limpio) return fallback;
+  return limpio.slice(0, maxLen);
+};
+
+const sanearConvocatoria = (item: unknown): Convocatoria | null => {
+  if (!item || typeof item !== "object") return null;
+  const raw = item as Record<string, unknown>;
+
+  const cuposTotales = Math.min(22, Math.max(2, Number(raw.cuposTotales) || 10));
+  const jugadoresRaw = Array.isArray(raw.jugadoresUnidos) ? raw.jugadoresUnidos : [];
+  const jugadoresUnidos = jugadoresRaw
+    .map((j) => limpiarTexto(j, 80, ""))
+    .filter((j): j is string => Boolean(j))
+    .slice(0, cuposTotales);
+
+  const cuposOcupados = Math.min(
+    cuposTotales,
+    Math.max(jugadoresUnidos.length, Number(raw.cuposOcupados) || 0)
+  );
+
+  const canchaRaw = limpiarTexto(raw.cancha, 80, "Cancha Fútbol 5 (Central)");
+  const cancha = CANCHAS_VALIDAS.has(canchaRaw) ? canchaRaw : "Cancha Fútbol 5 (Central)";
+
+  const emailRaw = typeof raw.organizadorEmail === "string"
+    ? limpiarTexto(raw.organizadorEmail, 120, "")
+    : "";
+
+  return {
+    id: limpiarTexto(raw.id, 60, `ret_${Date.now()}`),
+    organizador: limpiarTexto(raw.organizador, 80, "Jugador"),
+    organizadorEmail: emailRaw || undefined,
+    cancha,
+    fecha: limpiarTexto(raw.fecha, 30, "Hoy"),
+    hora: limpiarTexto(raw.hora, 20, "19:00"),
+    cuposTotales,
+    cuposOcupados,
+    nivel: limpiarTexto(raw.nivel, 60, "Amistoso / Todos los niveles"),
+    posicionBuscada: limpiarTexto(raw.posicionBuscada, 100, "Cualquier posición"),
+    descripcion: limpiarTexto(raw.descripcion, 300, "Partido abierto buscando completar equipo."),
+    jugadoresUnidos,
+  };
+};
+
+const sanearListaConvocatorias = (lista: unknown): Convocatoria[] => {
+  if (!Array.isArray(lista)) return [];
+  return lista
+    .map(sanearConvocatoria)
+    .filter((c): c is Convocatoria => c !== null)
+    .slice(0, 100);
+};
+
 function TablonRetos({ onRequireLogin, usuario: usuarioProp }: TablonRetosProps) {
   const usuario = usuarioProp || getStoredUser();
   const [convocatorias, setConvocatorias] = useState<Convocatoria[]>([]);
@@ -95,24 +154,30 @@ function TablonRetos({ onRequireLogin, usuario: usuarioProp }: TablonRetosProps)
       localStorage.removeItem("fz_convocatorias_retos_v2");
     } catch {}
 
-    const guardadas = localStorage.getItem(STORAGE_KEY);
-    if (guardadas) {
-      try {
+    try {
+      const guardadas = localStorage.getItem(STORAGE_KEY);
+      if (guardadas) {
         const parsed = JSON.parse(guardadas);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setConvocatorias(parsed);
+        const saneadas = sanearListaConvocatorias(parsed);
+        if (saneadas.length > 0) {
+          setConvocatorias(saneadas);
           return;
         }
-      } catch {}
-    }
+      }
+    } catch {}
 
     setConvocatorias(CONVOCATORIAS_INICIALES);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(CONVOCATORIAS_INICIALES));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(CONVOCATORIAS_INICIALES));
+    } catch {}
   };
 
   const guardar = (nuevas: Convocatoria[]) => {
-    setConvocatorias(nuevas);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nuevas));
+    const saneadas = sanearListaConvocatorias(nuevas);
+    setConvocatorias(saneadas);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saneadas));
+    } catch {}
   };
 
   const reiniciarConvocatorias = () => {
@@ -189,20 +254,21 @@ function TablonRetos({ onRequireLogin, usuario: usuarioProp }: TablonRetosProps)
       return;
     }
 
-    const miNombre = `${usuario.nombre || "Jugador"} ${usuario.apellido || ""}`.trim();
+    const miNombre = limpiarTexto(`${usuario.nombre || "Jugador"} ${usuario.apellido || ""}`, 80, "Jugador");
+    const cuposValidos = Math.min(22, Math.max(2, Number(cuposTotales) || 10));
 
     const nueva: Convocatoria = {
       id: `ret_${Date.now()}`,
       organizador: miNombre,
-      organizadorEmail: usuario.email || "",
+      organizadorEmail: limpiarTexto(usuario.email, 120, ""),
       cancha,
       fecha,
       hora,
-      cuposTotales: Number(cuposTotales),
+      cuposTotales: cuposValidos,
       cuposOcupados: 1,
       nivel,
-      posicionBuscada: posicionBuscada.trim() || "Cualquier posición",
-      descripcion: descripcion.trim() || "Partido abierto buscando completar equipo.",
+      posicionBuscada: limpiarTexto(posicionBuscada, 100, "Cualquier posición"),
+      descripcion: limpiarTexto(descripcion, 300, "Partido abierto buscando completar equipo."),
       jugadoresUnidos: [miNombre],
     };
 

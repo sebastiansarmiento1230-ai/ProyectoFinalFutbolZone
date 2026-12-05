@@ -33,6 +33,16 @@ Soy tu asistente virtual y estoy aquí para ayudarte con tus reservas, nuestras 
 
 ¿En qué puedo ayudarte hoy?`;
 
+let mensajeCounter = 0;
+
+function generarIdMensaje(prefix: string): string {
+  mensajeCounter += 1;
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+  return `${prefix}_${Date.now()}_${mensajeCounter}`;
+}
+
 function formatTimeNow(): string {
   const d = new Date();
   return d.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" });
@@ -128,7 +138,7 @@ function FutbolZoneAssistant({
     if (!cleanText || cargando) return;
 
     const userMsg: ChatMessage = {
-      id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: generarIdMensaje("usr"),
       role: "user",
       content: cleanText,
       timestamp: formatTimeNow(),
@@ -155,7 +165,7 @@ function FutbolZoneAssistant({
       }
 
       const botMsg: ChatMessage = {
-        id: `bot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: generarIdMensaje("bot"),
         role: "assistant",
         content: res.reply,
         timestamp: formatTimeNow(),
@@ -166,7 +176,7 @@ function FutbolZoneAssistant({
       setMensajes((prev) => [...prev, botMsg]);
     } catch (err: any) {
       const errorMsg: ChatMessage = {
-        id: `err_${Date.now()}`,
+        id: generarIdMensaje("err"),
         role: "assistant",
         content:
           err?.name === "AbortError"
@@ -203,7 +213,6 @@ function FutbolZoneAssistant({
 
   return (
     <div className={`fz-assistant-root ${tema === "oscuro" ? "fz-assistant-dark" : ""}`}>
-      {/* Botón flotante deportivo en la esquina inferior derecha */}
       {!abierto && (
         <button
           type="button"
@@ -223,7 +232,6 @@ function FutbolZoneAssistant({
         </button>
       )}
 
-      {/* Pill compacta cuando el chat está minimizado */}
       {abierto && minimizado && (
         <div className="fz-assistant-minimized-pill" role="region" aria-label="FutbolZone Assistant minimizado">
           <button
@@ -251,14 +259,12 @@ function FutbolZoneAssistant({
         </div>
       )}
 
-      {/* Ventana principal del chatbot */}
       {abierto && !minimizado && (
         <section
           className="fz-assistant-window"
           role="dialog"
           aria-label="FutbolZone Assistant"
         >
-          {/* 1. Cabecera personalizada */}
           <header className="fz-assistant-header">
             <div className="fz-header-identity">
               <div className="fz-assistant-avatar" aria-hidden="true">
@@ -310,15 +316,12 @@ function FutbolZoneAssistant({
             </div>
           </header>
 
-          {/* 2 & 3 & 4. Área de bienvenida, preguntas frecuentes iniciales y conversación */}
           <div className="fz-assistant-body">
-            {/* Mensaje de bienvenida siempre al inicio de la sesión */}
             <div className="fz-welcome-card">
               <div className="fz-welcome-badge">⚽ ASISTENTE OFICIAL RAG</div>
               <div className="fz-welcome-text">{renderFormattedText(WELCOME_MESSAGE)}</div>
             </div>
 
-            {/* 3 Tarjetas de Preguntas Frecuentes (solo antes de iniciar la interacción) */}
             {esConversacionNueva && (
               <div className="fz-initial-faqs-section" aria-label="Preguntas frecuentes">
                 <div className="fz-faqs-section-title">Preguntas frecuentes para comenzar</div>
@@ -343,7 +346,6 @@ function FutbolZoneAssistant({
               </div>
             )}
 
-            {/* Historial de mensajes */}
             {mensajes.map((msg) => {
               const mostrarSugerencias =
                 msg.role === "assistant" &&
@@ -357,7 +359,6 @@ function FutbolZoneAssistant({
                   <div className={`fz-msg-bubble ${msg.role} ${msg.isError ? "is-error" : ""}`}>
                     {msg.role === "assistant" ? renderFormattedText(msg.content) : <p>{msg.content}</p>}
 
-                    {/* Botones de navegación / acción real */}
                     {msg.role === "assistant" && msg.actions && msg.actions.length > 0 && (
                       <div className="fz-msg-actions">
                         {msg.actions.map((act, idx) => (
@@ -384,7 +385,6 @@ function FutbolZoneAssistant({
                     </div>
                   </div>
 
-                  {/* Hasta 3 sugerencias interactivas después de la última respuesta */}
                   {mostrarSugerencias && (
                     <div className="fz-followup-suggestions">
                       <span className="fz-suggestions-label">También puedes preguntar:</span>
@@ -406,7 +406,6 @@ function FutbolZoneAssistant({
               );
             })}
 
-            {/* 5. Indicador de escritura / procesamiento */}
             {cargando && (
               <div className="fz-msg-row assistant">
                 <div className="fz-typing-bubble" aria-live="polite">
@@ -423,7 +422,6 @@ function FutbolZoneAssistant({
             <div ref={messagesEndRef} />
           </div>
 
-          {/* 6 & 7 & 8. Footer: Campo de texto, enviar y nueva conversación */}
           <footer className="fz-assistant-footer">
             <div className="fz-input-bar">
               <input
