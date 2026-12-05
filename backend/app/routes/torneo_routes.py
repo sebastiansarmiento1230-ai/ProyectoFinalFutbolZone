@@ -32,8 +32,12 @@ def crear(body: TorneoSchema, db: Session = Depends(get_db)):
 
 
 @router.post("/inscribirme")
-def inscribirse(body: InscripcionSchema, db: Session = Depends(get_db)):
-    return inscribir_usuario(body, db)
+def inscribirse(
+    body: InscripcionSchema,
+    usuario=Depends(get_usuario_actual),
+    db: Session = Depends(get_db)
+):
+    return inscribir_usuario(body, usuario.id, db)
 
 
 @router.put("/{id}")
