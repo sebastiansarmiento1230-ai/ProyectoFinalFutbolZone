@@ -56,8 +56,12 @@ def _is_greeting_only(q_norm: str) -> bool:
     return cleaned in greetings or (len(cleaned.split()) <= 2 and any(cleaned.startswith(g) for g in greetings))
 
 
-def _infer_topic(q_norm: str, retrieved: List[RetrievedChunk]) -> str:
-    """Identifica el tema principal combinando señales de intención y fragmentos recuperados."""
+def _infer_topic(
+    q_norm: str,
+    retrieved: List[RetrievedChunk],
+    live_ctx: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Identifica el tema principal combinando señales de intención, BD en vivo y fragmentos recuperados."""
     if any(k in q_norm for k in ("producto", "bebida", "gatorade", "agua", "snack", "papa", "gaseosa", "kit", "arbitro", "parqueadero", "adicional", "agregar", "anadir")):
         return "productos_servicios"
     if any(k in q_norm for k in ("pendiente", "aprobada", "aprobaron", "aprobacion", "confirmada")):
@@ -73,7 +77,14 @@ def _infer_topic(q_norm: str, retrieved: List[RetrievedChunk]) -> str:
             return "cuenta_usuario"
     if any(k in q_norm for k in ("mis reserva", "mi reserva", "historial", "ver mis", "consultar mis", "consultar reserva")):
         return "consultar_reservas"
-    if any(k in q_norm for k in ("tipo", "diferencia", "futbol 5", "futbol 7", "futbol 11", "que canchas", "cuales canchas", "tarifa", "precio")):
+
+    # Si mencionó una o más canchas concretas de la BD (ej. Cancha Sur, Central, Norte, etc.)
+    if live_ctx and live_ctx.get("canchas_mencionadas"):
+        # Si dice explícitamente "como reservo..." paso a paso sin pedir info/precio/horario, respetar reserva; si pide info/precio/detalle/disponibilidad -> detalle_cancha
+        if not any(k in q_norm for k in ("como reserv", "como hago para reserv", "pasos para reserv")):
+            return "detalle_cancha"
+
+    if any(k in q_norm for k in ("tipo", "diferencia", "futbol 5", "futbol 7", "futbol 11", "que canchas", "cuales canchas", "todas las canchas", "canchas disponibles", "informacion de las canchas", "tarifa", "precio")):
         return "tipos_canchas"
     if any(k in q_norm for k in ("horario", "disponib", "hoy", "manana", "reservar", "reservo", "apartar", "separar", "agendar", "jugar")):
         return "reservar_cancha"
@@ -88,6 +99,8 @@ def _build_actions(topic: str, authenticated: bool) -> List[Dict[str, str]]:
     """Selecciona botones de navegación reales sin inventar rutas."""
     if topic == "reservar_cancha":
         return [_REAL_ACTIONS["reservar"], _REAL_ACTIONS["canchas"]]
+    if topic == "detalle_cancha":
+        return [_REAL_ACTIONS["reservar"], _REAL_ACTIONS["ubicacion"]]
     if topic in ("consultar_reservas", "estado_aprobacion", "cancelar_reserva", "modificar_reserva"):
         if authenticated:
             return [_REAL_ACTIONS["mis_reservas"], _REAL_ACTIONS["reservar"]]
@@ -105,8 +118,21 @@ def _build_actions(topic: str, authenticated: bool) -> List[Dict[str, str]]:
     return []
 
 
-def _build_suggestions(topic: str, current_query: str) -> List[str]:
+def _build_suggestions(
+    topic: str,
+    current_query: str,
+    live_ctx: Optional[Dict[str, Any]] = None,
+) -> List[str]:
     """Genera hasta 3 sugerencias interactivas relevantes distintas a las iniciales si ya avanzó el chat."""
+    if topic == "detalle_cancha" and live_ctx:
+        mencionadas_ids = {c["id"] for c in live_ctx.get("canchas_mencionadas", [])}
+        otras = [
+            f"Dame información de la {c['nombre']}"
+            for c in live_ctx.get("canchas_activas", [])
+            if c["id"] not in mencionadas_ids
+        ]
+        sugerencias = otras[:2] + ["¿Qué productos o servicios puedo agregar?"]
+        return sugerencias[:3]
     bank = {
         "reservar_cancha": [
             "¿Qué métodos de pago aceptan?",
@@ -176,6 +202,20 @@ def _format_live_context_for_prompt(live_ctx: Dict[str, Any]) -> str:
     """Convierte los datos dinámicos autorizados en texto legible para el LLM o sintetizador."""
     parts: List[str] = []
 
+    if live_ctx.get("canchas_mencionadas"):
+        lines = ["Detalle completo de la(s) cancha(s) consultada(s) en base de datos:"]
+        for c in live_ctx["canchas_mencionadas"]:
+            estado_txt = "Activa y disponible" if c.get("activa") else "En mantenimiento (inactiva)"
+            ilum_txt = "Iluminación LED" if c.get("tiene_iluminacion") else "Sin iluminación nocturna"
+            techo_txt = "Techada" if c.get("tiene_techo") else "Al aire libre"
+            resenas_txt = f" | Rating: {c['rating_promedio']}★ ({c['total_resenas']} reseñas)" if c.get("total_resenas") else ""
+            lines.append(
+                f"- {c['nombre']} ({c['tipo']}, {estado_txt}) | Capacidad: {c['capacidad_jugadores']} jugadores | "
+                f"Tarifa: ${c['precio_hora']:,.0f} COP/h (2h: ${c['precio_hora'] * 2:,.0f}, 3h: ${c['precio_hora'] * 3:,.0f}) | "
+                f"{ilum_txt}, {techo_txt}{resenas_txt} | Dirección: {c['direccion']} | Descripción: {c.get('descripcion', '')}"
+            )
+        parts.append("\n".join(lines))
+
     if live_ctx.get("canchas_activas"):
         lines = ["Canchas activas reales en base de datos:"]
         for c in live_ctx["canchas_activas"]:
@@ -187,7 +227,7 @@ def _format_live_context_for_prompt(live_ctx: Dict[str, Any]) -> str:
             extra_txt = f" ({', '.join(extras)})" if extras else ""
             lines.append(
                 f"- {c['nombre']} ({c['tipo']}, {c['capacidad_jugadores']} jugadores): "
-                f"${c['precio_hora']:,.0f} COP/hora{extra_txt} — {c['direccion']}"
+                f"${c['precio_hora']:,.0f} COP/hora{extra_txt} — {c['direccion']} | {c.get('descripcion', '')}"
             )
         parts.append("\n".join(lines))
 
@@ -460,13 +500,59 @@ def _synthesize_grounded_response(
             "• **Cancelada:** El turno fue anulado y el horario quedó libre nuevamente."
         )
 
+    if topic == "detalle_cancha" and live_ctx.get("canchas_mencionadas"):
+        disp_por_id = {d.get("cancha_id"): d for d in live_ctx.get("disponibilidad", [])}
+        fecha_disp = live_ctx.get("disponibilidad_fecha")
+        bloques_canchas: List[str] = []
+
+        for c in live_ctx["canchas_mencionadas"]:
+            precio = c["precio_hora"]
+            estado_txt = "Activa y disponible para reservar" if c.get("activa", True) else "Actualmente en mantenimiento (inactiva)"
+            ilum_txt = "Sí (iluminación LED)" if c.get("tiene_iluminacion") else "No"
+            techo_txt = "Sí (cubierta/techada)" if c.get("tiene_techo") else "No (al aire libre)"
+            desc_txt = c.get("descripcion") or "Cancha sintética profesional en FutbolZone."
+
+            lineas_cancha = [
+                f"🏟️ **{c['nombre']}** ({c['tipo']}) — *{estado_txt}*",
+                f"• **Precio por hora:** ${precio:,.0f} COP (2h: ${precio * 2:,.0f} COP · 3h: ${precio * 3:,.0f} COP)",
+                f"• **Capacidad recomendada:** {c['capacidad_jugadores']} jugadores",
+                f"• **Dirección / Sede:** {c['direccion']}",
+                f"• **Iluminación nocturna:** {ilum_txt} · **Techo:** {techo_txt}",
+                f"• **Descripción:** {desc_txt}",
+            ]
+            if c.get("total_resenas"):
+                lineas_cancha.append(
+                    f"• **Calificación de jugadores:** {c['rating_promedio']}★ ({c['total_resenas']} reseñas)"
+                )
+
+            disp = disp_por_id.get(c["id"])
+            if disp and c.get("activa", True):
+                horas = disp.get("horas_disponibles", [])
+                muestra = ", ".join(horas[:10]) if horas else "Sin horarios disponibles"
+                extra_h = f" (y {len(horas) - 10} más)" if len(horas) > 10 else ""
+                lineas_cancha.append(
+                    f"• **Turnos libres ({fecha_disp}):** {disp['total_libres']} disponibles — {muestra}{extra_h}"
+                )
+
+            bloques_canchas.append("\n".join(lineas_cancha))
+
+        cuerpo = "\n\n".join(bloques_canchas)
+        return (
+            f"¡Claro! Aquí tienes toda la información en tiempo real consultada en la base de datos de FutbolZone: ⚽\n\n"
+            f"{cuerpo}\n\n"
+            "• **Opcionales que puedes añadir al reservar:** Kit de Balón + 10 Petos (+$15.000 COP), "
+            "Árbitro Federado (+$30.000 COP), Parqueadero ($5.000 COP/hora) y bebidas/snacks del catálogo de esta modalidad."
+        )
+
     if topic == "tipos_canchas":
         canchas = live_ctx.get("canchas_activas", [])
         if canchas:
             listado = "\n".join(
                 f"• **{c['nombre']}** — {c['tipo']} ({c['capacidad_jugadores']} jugadores) · **${c['precio_hora']:,.0f} COP/h**"
                 + (" · Iluminación LED" if c["tiene_iluminacion"] else "")
-                + (" · Techada" if c["tiene_techo"] else "")
+                + (" · Techada" if c["tiene_techo"] else " · Al aire libre")
+                + f"\n  📍 {c['direccion']}"
+                + (f" — {c['descripcion']}" if c.get("descripcion") else "")
                 for c in canchas
             )
             return (
@@ -474,8 +560,8 @@ def _synthesize_grounded_response(
                 "• **Fútbol 5 (10 jugadores):** Partidos rápidos e intensos entre amigos.\n"
                 "• **Fútbol 7 (14 jugadores):** Juego más táctico con mayor espacio.\n"
                 "• **Fútbol 11 (22 jugadores):** Cancha reglamentaria profesional ideal para torneos.\n\n"
-                f"**Canchas activas actualmente:**\n{listado}\n\n"
-                "Puedes filtrarlas por modalidad y revisar su disponibilidad en vivo desde la sección de canchas."
+                f"**Canchas disponibles en la base de datos ({len(canchas)}):**\n{listado}\n\n"
+                "Si quieres saber horarios disponibles o más detalles de una en especial, pregúntame por ejemplo por la **Cancha Sur**, **Cancha Central** o **Cancha Norte**."
             )
 
     if topic == "productos_servicios":
@@ -587,7 +673,10 @@ def generate_rag_reply(
         "punto", "qr", "ticket", "ubicacion", "sede", "precio", "tarifa", "jugar",
         "apartar", "separar", "agendar", "historial", "excel", "partido", "equipo",
     )
-    has_domain_signal = any(k in q_norm for k in domain_keywords)
+    has_domain_signal = (
+        any(k in q_norm for k in domain_keywords)
+        or bool(live_ctx.get("canchas_mencionadas"))
+    )
 
     # Si no hay señal del dominio FutbolZone ni alta similitud léxico-semántica, responder con el fallback exacto
     if not has_domain_signal and (top_score < 0.55 or top_lex < 0.12):
@@ -595,7 +684,7 @@ def generate_rag_reply(
     if top_score < 0.18 and not has_domain_signal and not live_ctx.get("canchas_activas"):
         return INSUFFICIENT_INFO_MESSAGE, [], [], "out_of_scope_guardrail"
 
-    topic = _infer_topic(q_norm, retrieved)
+    topic = _infer_topic(q_norm, retrieved, live_ctx)
 
     # Intentar LLM externo si está configurado; si no, usar sintetizador RAG local fundamentado
     llm_reply = _call_external_llm(query, retrieved, live_ctx, history)
@@ -607,5 +696,5 @@ def generate_rag_reply(
         reply = _synthesize_grounded_response(query, q_norm, topic, retrieved, live_ctx)
 
     actions = _build_actions(topic, authenticated=bool(live_ctx.get("authenticated")))
-    suggestions = _build_suggestions(topic, query)
+    suggestions = _build_suggestions(topic, query, live_ctx)
     return reply, actions, suggestions, mode
