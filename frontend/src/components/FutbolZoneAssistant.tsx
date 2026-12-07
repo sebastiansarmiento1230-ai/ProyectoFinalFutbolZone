@@ -180,8 +180,8 @@ function FutbolZoneAssistant({
         role: "assistant",
         content:
           err?.name === "AbortError"
-            ? "El asistente tardó demasiado en responder. Verifica que el servidor backend de FutbolZone esté activo e intenta de nuevo."
-            : "No pude conectarme con el servicio inteligente de FutbolZone en este momento. Verifica que el backend esté encendido en el puerto 5000 e intenta nuevamente.",
+            ? "El asistente tardó demasiado en responder (arranque del servidor). Por favor intenta de nuevo en unos segundos."
+            : "No pude conectarme con el servicio inteligente de FutbolZone en este momento. Intenta nuevamente en unos segundos.",
         timestamp: formatTimeNow(),
         isError: true,
         suggestions: ["¿Cómo puedo reservar una cancha?", "¿Qué tipos de canchas ofrece FutbolZone?"],

@@ -56,7 +56,7 @@ class FutbolZoneRAGService:
         info = self.vector_store.ensure_ready(force_rebuild=False)
         return {
             "status": "ready",
-            "vector_backend": "FAISS (IndexFlatIP)",
+            "vector_backend": info.get("backend", self.vector_store.get_backend_label()),
             "chunks_indexed": info.get("chunks_count", 0),
             "embedding_provider": info.get("provider", "local"),
             "fingerprint": info.get("fingerprint", ""),
